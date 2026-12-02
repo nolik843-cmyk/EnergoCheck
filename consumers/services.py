@@ -115,14 +115,43 @@ def get_readings_pending_review() -> QuerySet[MeterReading]:
 
 
 def review_meter_reading(
-    *, reading: MeterReading, approved: bool, reviewer, comment: str = ""
+    *,
+    reading: MeterReading,
+    approved: bool,
+    reviewer,
+    comment: str = "",
+    corrected_value: Decimal | None = None,
 ) -> MeterReading:
+    update_fields = ["status", "review_comment", "confirmed_at"]
+
+    if approved and corrected_value is not None:
+        if corrected_value < Decimal("0.000"):
+            raise ValidationError("Исправленное показание не может быть отрицательным.")
+
+        previous = MeterReading.objects.filter(
+            consumer=reading.consumer,
+            status=MeterReading.Status.CONFIRMED,
+            reading_date__lte=reading.reading_date,
+        ).exclude(pk=reading.pk)
+        if reading.meter_id is not None:
+            previous = previous.filter(meter=reading.meter)
+        previous = previous.order_by("-reading_date", "-created_at").first()
+        if previous is not None and corrected_value < previous.value:
+            raise ValidationError(
+                f"Исправленное показание не может быть меньше предыдущего ({previous.value})."
+            )
+
+        reading.value = corrected_value
+        update_fields.append("value")
+
     reading.status = MeterReading.Status.CONFIRMED if approved else MeterReading.Status.REJECTED
     reading.review_comment = comment
     reading.confirmed_at = timezone.now() if approved else None
-    reading.save(update_fields=["status", "review_comment", "confirmed_at"])
+    reading.save(update_fields=update_fields)
+
     if approved:
         from .anomaly_services import detect_with_saved_model
+
         detect_with_saved_model(reading)
     return reading
 
