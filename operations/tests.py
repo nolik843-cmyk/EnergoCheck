@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 
 from consumers.models import Consumer
+from operations.forms import ConnectionReviewForm
 from operations.models import ConnectionApplication, NetworkObject, Repair
 from operations.services import estimate_connection_cost, update_repair_status
 
@@ -137,3 +138,25 @@ def test_consumer_cannot_open_employee_operations_dashboard(client, operation_us
     user, consumer, employee = operation_users
     client.force_login(user)
     assert client.get(reverse("operations_dashboard")).status_code == 302
+
+
+@pytest.mark.django_db
+def test_connection_review_rejects_negative_cost(operation_users):
+    user, consumer, employee = operation_users
+    application = ConnectionApplication.objects.create(
+        consumer=consumer,
+        applicant_name=consumer.full_name,
+        address=consumer.address,
+        requested_power_kw=Decimal("5.00"),
+    )
+    form = ConnectionReviewForm(
+        data={
+            "status": ConnectionApplication.Status.REVIEWING,
+            "estimated_cost": "-1.00",
+            "technical_conditions": "",
+            "decision_comment": "",
+        },
+        instance=application,
+    )
+    assert not form.is_valid()
+    assert "estimated_cost" in form.errors
