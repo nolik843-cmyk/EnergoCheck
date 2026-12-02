@@ -21,7 +21,11 @@ def create_invoice_for_consumer(
     due_date: date,
     tariff_rate: Decimal | None = None,
 ) -> Invoice:
+    if current_reading < previous_reading:
+        raise ValidationError("Текущее показание не может быть меньше предыдущего.")
     rate = tariff_rate or consumer.tariff_rate
+    if rate < Decimal("0.00"):
+        raise ValidationError("Тариф не может быть отрицательным.")
     consumption = current_reading - previous_reading
     invoice = Invoice.objects.create(
         consumer=consumer,
@@ -72,9 +76,15 @@ def generate_invoice(
         return existing
 
     meters = contract.supply_object.meters.filter(status="ACTIVE").order_by("pk")
-    meter = meters.first()
-    if meter is None:
+    meter_count = meters.count()
+    if meter_count == 0:
         raise ValidationError("Для объекта договора не найден действующий прибор учёта.")
+    if meter_count > 1:
+        raise ValidationError(
+            "Для объекта договора найдено несколько активных приборов учёта; "
+            "сначала укажите единственный расчётный прибор."
+        )
+    meter = meters.first()
 
     readings = meter.readings.filter(status="CONFIRMED").order_by("reading_date", "created_at")
     previous_reading = readings.filter(reading_date__lte=period_start).last()
@@ -130,6 +140,8 @@ def get_reconciliation_summary(*, consumer: Consumer, date_from: date, date_to: 
 
 
 def register_payment(invoice: Invoice, amount: Decimal, method: str, reference: str) -> Payment:
+    if amount <= Decimal("0.00"):
+        raise ValidationError("Сумма оплаты должна быть больше нуля.")
     payment = Payment.objects.create(
         invoice=invoice,
         amount=amount,
@@ -138,7 +150,10 @@ def register_payment(invoice: Invoice, amount: Decimal, method: str, reference: 
     )
 
     total_paid = sum(
-        (item.amount for item in invoice.payments.all()),
+        (
+            item.amount
+            for item in invoice.payments.filter(status=Payment.Status.SUCCESS)
+        ),
         Decimal("0.00"),
     )
     if total_paid >= invoice.total_amount:
