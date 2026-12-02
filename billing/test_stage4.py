@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 
-from billing.models import Invoice, Payment, Tariff
+from billing.models import Tariff
 from billing.services import (
     create_invoice_for_consumer,
     generate_invoice,
