@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 
 from consumers.models import Consumer, Contract, Meter, SupplyObject
 
@@ -9,6 +11,18 @@ User = get_user_model()
 
 
 class ConsumerCreateForm(forms.ModelForm):
+    new_username = forms.CharField(
+        label="Новый логин",
+        required=False,
+        help_text="Заполните вместе с паролем, если учётная запись ещё не создана.",
+        widget=forms.TextInput(attrs={"class": "form-control"}),
+    )
+    new_password = forms.CharField(
+        label="Пароль нового пользователя",
+        required=False,
+        widget=forms.PasswordInput(attrs={"class": "form-control"}, render_value=True),
+    )
+
     class Meta:
         model = Consumer
         fields = [
@@ -16,6 +30,7 @@ class ConsumerCreateForm(forms.ModelForm):
             "account_number",
             "full_name",
             "address",
+            "phone",
             "contract_number",
             "tariff_rate",
             "is_active",
@@ -25,6 +40,7 @@ class ConsumerCreateForm(forms.ModelForm):
             "account_number": "Лицевой счёт",
             "full_name": "ФИО",
             "address": "Адрес",
+            "phone": "Контактный телефон",
             "contract_number": "Номер договора",
             "tariff_rate": "Тариф, ₽/кВт·ч",
             "is_active": "Активен",
@@ -34,6 +50,7 @@ class ConsumerCreateForm(forms.ModelForm):
             "account_number": forms.TextInput(attrs={"class": "form-control"}),
             "full_name": forms.TextInput(attrs={"class": "form-control"}),
             "address": forms.TextInput(attrs={"class": "form-control"}),
+            "phone": forms.TextInput(attrs={"class": "form-control", "placeholder": "+7 927 123-45-67"}),
             "contract_number": forms.TextInput(attrs={"class": "form-control"}),
             "tariff_rate": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
             "is_active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
@@ -49,7 +66,60 @@ class ConsumerCreateForm(forms.ModelForm):
             users = users.exclude(pk__in=assigned_ids)
         self.fields["user"].queryset = users.order_by("username")
         self.fields["user"].required = False
-        self.fields["user"].label = "Учётная запись потребителя"
+        self.fields["user"].label = "Существующая учётная запись"
+        if self.instance and self.instance.pk:
+            self.fields.pop("new_username", None)
+            self.fields.pop("new_password", None)
+        else:
+            self.order_fields([
+                "user",
+                "new_username",
+                "new_password",
+                "account_number",
+                "full_name",
+                "address",
+                "phone",
+                "contract_number",
+                "tariff_rate",
+                "is_active",
+            ])
+
+    def clean(self):
+        cleaned = super().clean()
+        if self.instance and self.instance.pk:
+            return cleaned
+
+        existing_user = cleaned.get("user")
+        username = (cleaned.get("new_username") or "").strip()
+        password = cleaned.get("new_password") or ""
+
+        if existing_user and username:
+            raise forms.ValidationError(
+                "Выберите существующую учётную запись или создайте новую, но не оба варианта."
+            )
+        if bool(username) != bool(password):
+            raise forms.ValidationError(
+                "Для новой учётной записи необходимо указать и логин, и пароль."
+            )
+        if username and User.objects.filter(username=username).exists():
+            self.add_error("new_username", "Пользователь с таким логином уже существует.")
+        if password:
+            try:
+                validate_password(password)
+            except ValidationError as error:
+                self.add_error("new_password", error)
+        return cleaned
+
+    def create_requested_user(self):
+        username = (self.cleaned_data.get("new_username") or "").strip()
+        password = self.cleaned_data.get("new_password") or ""
+        if not username:
+            return None
+        return User.objects.create_user(
+            username=username,
+            password=password,
+            role=User.Role.CONSUMER,
+        )
 
     def clean_user(self):
         user = self.cleaned_data.get("user")
