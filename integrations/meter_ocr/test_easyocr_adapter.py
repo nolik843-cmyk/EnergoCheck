@@ -1,7 +1,10 @@
 from decimal import Decimal
 from pathlib import Path
 
-from integrations.meter_ocr.easyocr_adapter import EasyOCRMeterReadingRecognizer
+from integrations.meter_ocr.easyocr_adapter import (
+    EasyOCRMeterReadingRecognizer,
+    _collect_candidates,
+)
 from integrations.meter_ocr.factory import get_meter_reading_recognizer
 
 
@@ -72,3 +75,41 @@ def test_ocr_reader_is_reused_between_requests(settings):
     second = get_meter_reading_recognizer()
 
     assert first is second
+
+
+
+def test_fragmented_display_digits_can_be_reassembled():
+    results = [
+        (box(0, 0, 50, 30), "01", 0.88),
+        (box(55, 0, 140, 30), "390", 0.91),
+    ]
+
+    candidates = _collect_candidates(
+        results,
+        previous_value=Decimal("1126"),
+        source_bonus=0.15,
+        combine_fragments=True,
+    )
+
+    values = {candidate["value"] for candidate in candidates}
+    assert Decimal("1390") in values
+
+
+def test_large_metadata_number_does_not_block_display_fallback(tmp_path, monkeypatch):
+    image = tmp_path / "meter.jpg"
+    image.write_bytes(b"test")
+
+    recognizer = EasyOCRMeterReadingRecognizer()
+    recognizer._reader = StubReader([
+        (box(0, 0, 120, 30), "2026", 0.99),
+    ])
+
+    monkeypatch.setattr(
+        recognizer,
+        "_read_display_region",
+        lambda _path: [[(box(0, 0, 240, 100), "01390", 0.90)]],
+    )
+
+    result = recognizer.recognize(image, previous_value=Decimal("1126"))
+
+    assert result.value == Decimal("1390")
