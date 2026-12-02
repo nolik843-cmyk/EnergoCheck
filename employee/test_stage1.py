@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 
-from consumers.models import Consumer, Contract, Meter, SupplyObject
+from consumers.models import Consumer, Contract, SupplyObject
 from employee.forms import ContractForm, MeterForm
 
 User = get_user_model()
