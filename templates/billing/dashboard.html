@@ -41,8 +41,10 @@
                 <span class="badge text-bg-success">Оплачен</span>
               {% elif invoice.status == 'OVERDUE' %}
                 <span class="badge text-bg-danger">Просрочен</span>
+              {% elif invoice.status == 'PARTIALLY_PAID' %}
+                <span class="badge text-bg-info text-dark">Частично оплачен</span>
               {% else %}
-                <span class="badge text-bg-warning text-dark">Выставлен</span>
+                <span class="badge text-bg-warning text-dark">{{ invoice.get_status_display }}</span>
               {% endif %}
             </td>
             <td><a href="{% url 'invoice_pdf' invoice.pk %}" class="btn btn-sm btn-outline-secondary">PDF</a></td>
