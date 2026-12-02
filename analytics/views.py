@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import csv
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_http_methods
 
 from .forms import EnergyBalanceForm, PeriodForm
 from .models import EnergyBalance
@@ -70,6 +72,18 @@ def energy_balance_create_view(request: HttpRequest) -> HttpResponse:
         )
         return redirect("analytics_dashboard")
     return render(request, "analytics/energy_balance_form.html", {"form": form, "title": "Энергобаланс"})
+
+
+@login_required
+@user_passes_test(is_employee)
+@require_http_methods(["GET", "POST"])
+def energy_balance_delete_view(request: HttpRequest, pk: int) -> HttpResponse:
+    balance = get_object_or_404(EnergyBalance, pk=pk)
+    if request.method == "POST":
+        balance.delete()
+        messages.success(request, "Расчёт энергобаланса удалён.")
+        return redirect("analytics_dashboard")
+    return render(request, "analytics/energy_balance_confirm_delete.html", {"balance": balance})
 
 
 @login_required

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Удаление энергобаланса{% endblock %}
+{% block content %}
+<div class="container py-5">
+  <h1 class="h3">Удалить расчёт энергобаланса?</h1>
+  <p>Период: <strong>{{ balance.period_start }} — {{ balance.period_end }}</strong></p>
+  <form method="post" class="d-flex flex-wrap gap-2">
+    {% csrf_token %}
+    <a class="btn btn-outline-secondary" href="{% url 'analytics_dashboard' %}">Отмена</a>
+    <button class="btn btn-danger" type="submit">Удалить расчёт</button>
+  </form>
+</div>
+{% endblock %}
