@@ -46,14 +46,14 @@
     <div class="col-lg-6">
       <div class="card border-0 shadow-sm h-100">
         <div class="card-body">
-          <h2 class="h5">Последние показания</h2>
+          <h2 class="h5">Последние подтверждённые показания</h2>
           {% for reading in readings %}
             <div class="border-bottom py-2">
               {{ reading.reading_date }}
               <span class="float-end">{{ reading.value }} кВт·ч</span>
             </div>
           {% empty %}
-            <p class="text-muted mb-0">Показаний пока нет.</p>
+            <p class="text-muted mb-0">Подтверждённых показаний пока нет.</p>
           {% endfor %}
         </div>
       </div>

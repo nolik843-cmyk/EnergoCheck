@@ -9,6 +9,7 @@ from django.shortcuts import redirect, render
 
 from billing.models import Invoice, Payment
 from consumers.models import Consumer
+from consumers.services import get_confirmed_readings
 from notifications.models import Notification
 
 
@@ -63,7 +64,7 @@ def consumer_dashboard(request: HttpRequest) -> HttpResponse:
     except Consumer.DoesNotExist as exc:
         raise Http404("Для этой учётной записи не найден лицевой счёт.") from exc
     invoices = consumer.invoices.select_related("contract").order_by("-issued_at")[:5]
-    readings = consumer.meter_readings.select_related("meter").order_by("-reading_date")[:5]
+    readings = get_confirmed_readings(consumer)[:5]
     notifications = request.user.notifications.order_by("-created_at")[:5]
     return render(
         request,

@@ -22,6 +22,12 @@ def get_active_consumers() -> QuerySet[Consumer]:
     return Consumer.objects.filter(is_active=True).select_related("user")
 
 
+def get_confirmed_readings(consumer: Consumer) -> QuerySet[MeterReading]:
+    return consumer.meter_readings.filter(
+        status=MeterReading.Status.CONFIRMED,
+    ).order_by("-reading_date", "-created_at", "-pk")
+
+
 def get_consumer_by_id(pk: int) -> Consumer:
     return Consumer.objects.get(pk=pk)
 

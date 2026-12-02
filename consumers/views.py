@@ -6,8 +6,8 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.db.models import Q
 
-from .models import Consumer, Meter, MeterReading
-from .services import get_active_consumers, recognize_photo_reading, submit_manual_reading
+from .models import Consumer, Meter
+from .services import get_active_consumers, get_confirmed_readings, recognize_photo_reading, submit_manual_reading
 from employee.forms import MeterReadingForm, PhotoReadingForm
 from integrations.meter_ocr.factory import get_meter_reading_recognizer
 
@@ -34,9 +34,7 @@ def consumer_list(request: HttpRequest) -> HttpResponse:
 @user_passes_test(is_employee)
 def consumer_detail(request: HttpRequest, pk: int) -> HttpResponse:
     consumer = get_object_or_404(Consumer, pk=pk)
-    readings = consumer.meter_readings.filter(
-        status=MeterReading.Status.CONFIRMED,
-    ).order_by("-reading_date", "-created_at", "-pk")[:10]
+    readings = get_confirmed_readings(consumer)[:10]
     return render(
         request,
         "consumers/detail.html",
