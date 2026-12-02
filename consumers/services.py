@@ -87,7 +87,7 @@ def submit_manual_reading(
         status = MeterReading.Status.PENDING_REVIEW
         confirmed_at = None
 
-    return MeterReading.objects.create(
+    reading = MeterReading.objects.create(
         consumer=consumer,
         meter=meter,
         reading_date=reading_date,
@@ -100,6 +100,10 @@ def submit_manual_reading(
         status=status,
         confirmed_at=confirmed_at,
     )
+    if reading.status == MeterReading.Status.CONFIRMED:
+        from .anomaly_services import detect_with_saved_model
+        detect_with_saved_model(reading)
+    return reading
 
 
 def get_readings_pending_review() -> QuerySet[MeterReading]:
@@ -115,6 +119,9 @@ def review_meter_reading(
     reading.review_comment = comment
     reading.confirmed_at = timezone.now() if approved else None
     reading.save(update_fields=["status", "review_comment", "confirmed_at"])
+    if approved:
+        from .anomaly_services import detect_with_saved_model
+        detect_with_saved_model(reading)
     return reading
 
 
@@ -163,6 +170,9 @@ def recognize_photo_reading(
         review_comment=result.diagnostic,
         confirmed_at=timezone.now() if status == MeterReading.Status.CONFIRMED else None,
     )
+    if reading.status == MeterReading.Status.CONFIRMED:
+        from .anomaly_services import detect_with_saved_model
+        detect_with_saved_model(reading)
     return reading
 
 
@@ -216,6 +226,9 @@ def import_camera_photo(
         review_comment=result.diagnostic,
         confirmed_at=timezone.now() if status == MeterReading.Status.CONFIRMED else None,
     )
+    if reading.status == MeterReading.Status.CONFIRMED:
+        from .anomaly_services import detect_with_saved_model
+        detect_with_saved_model(reading)
     return reading
 
 
