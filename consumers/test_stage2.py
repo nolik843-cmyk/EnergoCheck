@@ -10,7 +10,7 @@ from PIL import Image
 
 from consumers.models import Consumer, Meter, MeterReading, SupplyObject
 from integrations.meter_ocr.fake import FakeMeterReadingRecognizer
-from consumers.services import recognize_photo_reading
+from consumers.services import recognize_photo_reading, review_meter_reading
 
 User = get_user_model()
 
@@ -109,3 +109,77 @@ def test_consumer_photo_page_accepts_image(client, consumer_with_meter):
     reading = MeterReading.objects.get(consumer=consumer)
     assert reading.source == MeterReading.Source.PHOTO
     assert reading.status == MeterReading.Status.PENDING_REVIEW
+
+
+
+@pytest.mark.django_db
+def test_employee_can_correct_pending_ocr_reading(consumer_with_meter):
+    user, consumer, meter = consumer_with_meter
+    MeterReading.objects.create(
+        consumer=consumer,
+        meter=meter,
+        reading_date="2026-11-01",
+        value=Decimal("1126.000"),
+        status=MeterReading.Status.CONFIRMED,
+    )
+    pending = MeterReading.objects.create(
+        consumer=consumer,
+        meter=meter,
+        reading_date="2026-12-01",
+        value=Decimal("0.001"),
+        recognized_value=Decimal("0.001"),
+        recognition_confidence=Decimal("0.3161"),
+        source=MeterReading.Source.PHOTO,
+        status=MeterReading.Status.PENDING_REVIEW,
+    )
+    reviewer = User.objects.create_user(
+        username="ocr_reviewer",
+        password="StrongPass123!",
+        role=User.Role.EMPLOYEE,
+    )
+
+    review_meter_reading(
+        reading=pending,
+        approved=True,
+        reviewer=reviewer,
+        comment="Исправлено по фотографии.",
+        corrected_value=Decimal("1390.000"),
+    )
+
+    pending.refresh_from_db()
+    assert pending.status == MeterReading.Status.CONFIRMED
+    assert pending.value == Decimal("1390.000")
+    assert pending.recognized_value == Decimal("0.001")
+
+
+@pytest.mark.django_db
+def test_employee_cannot_correct_reading_below_previous(consumer_with_meter):
+    user, consumer, meter = consumer_with_meter
+    MeterReading.objects.create(
+        consumer=consumer,
+        meter=meter,
+        reading_date="2026-11-01",
+        value=Decimal("1126.000"),
+        status=MeterReading.Status.CONFIRMED,
+    )
+    pending = MeterReading.objects.create(
+        consumer=consumer,
+        meter=meter,
+        reading_date="2026-12-01",
+        value=Decimal("0.001"),
+        source=MeterReading.Source.PHOTO,
+        status=MeterReading.Status.PENDING_REVIEW,
+    )
+    reviewer = User.objects.create_user(
+        username="ocr_reviewer_low",
+        password="StrongPass123!",
+        role=User.Role.EMPLOYEE,
+    )
+
+    with pytest.raises(Exception, match="меньше предыдущего"):
+        review_meter_reading(
+            reading=pending,
+            approved=True,
+            reviewer=reviewer,
+            corrected_value=Decimal("1000.000"),
+        )
