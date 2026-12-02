@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from .forms import InvoiceCreateForm, InvoiceGenerationForm, PaymentCreateForm, ReconciliationForm, TariffForm
 from .models import Invoice
@@ -149,4 +150,26 @@ def reconciliation_pdf_view(request: HttpRequest, consumer_id: int) -> HttpRespo
         date_from=form.cleaned_data["date_from"],
         date_to=form.cleaned_data["date_to"],
         summary=summary,
+    )
+
+
+@login_required
+def reconciliation_request_view(request: HttpRequest, consumer_id: int) -> HttpResponse:
+    from urllib.parse import urlencode
+    from consumers.models import Consumer
+
+    consumer = get_object_or_404(Consumer, pk=consumer_id)
+    if not request.user.is_employee and consumer.user_id != request.user.id:
+        raise Http404
+    form = ReconciliationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        query = urlencode({
+            "date_from": form.cleaned_data["date_from"].isoformat(),
+            "date_to": form.cleaned_data["date_to"].isoformat(),
+        })
+        return redirect(f"{reverse('reconciliation_pdf', kwargs={'consumer_id': consumer.pk})}?{query}")
+    return render(
+        request,
+        "billing/reconciliation.html",
+        {"form": form, "consumer": consumer, "title": "Акт сверки"},
     )
