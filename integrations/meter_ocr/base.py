@@ -16,5 +16,9 @@ class RecognitionResult:
 
 
 class MeterReadingRecognizer(Protocol):
-    def recognize(self, image_path: Path) -> RecognitionResult:
+    def recognize(
+        self,
+        image_path: Path,
+        previous_value: Decimal | None = None,
+    ) -> RecognitionResult:
         """Распознает показание прибора и возвращает результат без изменения БД."""
