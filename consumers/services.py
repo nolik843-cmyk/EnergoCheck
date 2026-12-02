@@ -32,6 +32,7 @@ def create_consumer(
     address: str,
     contract_number: str,
     tariff_rate: Decimal,
+    phone: str = "",
     user=None,
 ) -> Consumer:
     return Consumer.objects.create(
@@ -39,6 +40,7 @@ def create_consumer(
         account_number=account_number,
         full_name=full_name,
         address=address,
+        phone=phone,
         contract_number=contract_number,
         tariff_rate=tariff_rate,
         is_active=True,
