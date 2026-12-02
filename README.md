@@ -71,10 +71,10 @@ python manage.py runserver
 После миграций:
 
 ```bash
-python manage.py seed_demo --employee-password "DemoEmployee2026!" --consumer-password "DemoConsumer2026!"
+python manage.py seed_demo
 ```
 
-Команда идемпотентна: её можно запускать повторно.
+Перед запуском задайте `DEMO_EMPLOYEE_PASSWORD` и `DEMO_CONSUMER_PASSWORD` в `.env`. Команда идемпотентна: её можно запускать повторно.
 
 Основные логины демо-набора:
 
