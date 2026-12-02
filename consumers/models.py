@@ -23,6 +23,7 @@ class Consumer(models.Model):
     account_number = models.CharField(max_length=30, unique=True)
     full_name = models.CharField(max_length=200)
     address = models.CharField(max_length=255)
+    phone = models.CharField(max_length=32, blank=True)
     contract_number = models.CharField(max_length=50, unique=True)
     tariff_rate = models.DecimalField(
         max_digits=10,
