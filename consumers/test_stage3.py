@@ -11,7 +11,8 @@ from consumers.anomaly_services import (
     detect_reading_anomaly,
 )
 from consumers.models import Consumer, ConsumptionAnomaly, Meter, MeterReading, SupplyObject
-from integrations.ml.anomaly_detector import AnomalyPrediction
+from employee.anomaly_cards import build_anomaly_card
+from integrations.ml.anomaly_detector import MODEL_VERSION, AnomalyPrediction
 
 User = get_user_model()
 
@@ -109,7 +110,11 @@ def test_anomaly_prediction_is_saved_idempotently(meter_history):
 
 
 @pytest.mark.django_db
-def test_employee_can_review_anomaly(client, meter_history):
+@pytest.mark.parametrize(("action", "expected_status"), [
+    ("confirm", ConsumptionAnomaly.Status.CONFIRMED),
+    ("reject", ConsumptionAnomaly.Status.REJECTED),
+])
+def test_employee_can_review_anomaly(client, meter_history, action, expected_status):
     consumer, meter, readings = meter_history
     anomaly = detect_reading_anomaly(reading=readings[-1], detector=StubDetector(True))
     employee = User.objects.create_user(
@@ -120,9 +125,90 @@ def test_employee_can_review_anomaly(client, meter_history):
     client.force_login(employee)
     response = client.post(
         reverse("anomaly_review_action", kwargs={"anomaly_id": anomaly.pk}),
-        {"action": "confirm", "comment": "Проверено"},
+        {"action": action, "comment": "Проверено"},
     )
     assert response.status_code == 302
     anomaly.refresh_from_db()
-    assert anomaly.status == ConsumptionAnomaly.Status.CONFIRMED
+    assert anomaly.status == expected_status
     assert anomaly.review_comment == "Проверено"
+
+
+def test_card_compares_only_intervals_before_the_anomalous_reading(meter_history):
+    consumer, meter, readings = meter_history
+    current = readings[-1]
+    current.value = Decimal(308)
+    current.save(update_fields=["value"])
+    meter.multiplier = Decimal(2)
+    meter.save(update_fields=["multiplier"])
+    anomaly = detect_reading_anomaly(reading=current, detector=StubDetector(True))
+    other_meter = Meter.objects.create(
+        supply_object=meter.supply_object, serial_number="OTHER", install_date=date(2026, 1, 1),
+    )
+    for other, day, status in [
+        (other_meter, date(2026, 5, 28), MeterReading.Status.CONFIRMED),
+        (meter, date(2026, 5, 29), MeterReading.Status.REJECTED),
+        (meter, date(2026, 5, 30), MeterReading.Status.PENDING_REVIEW),
+        (meter, current.reading_date, MeterReading.Status.CONFIRMED),
+        (meter, date(2026, 7, 1), MeterReading.Status.CONFIRMED),
+    ]:
+        MeterReading.objects.create(
+            consumer=consumer, meter=other, reading_date=day, value=999, status=status,
+        )
+
+    card = build_anomaly_card(anomaly)
+    assert card.previous == readings[-2]
+    assert card.consumption == Decimal(252)
+    assert card.recent_consumptions == (Decimal(42), Decimal(40), Decimal(42))
+    assert card.average == Decimal(124) / 3
+    assert card.ratio == Decimal(252) / card.average
+    assert card.percent_change == (card.ratio - 1) * 100
+
+
+def test_anomaly_list_renders_data_and_handles_missing_links(client, meter_history):
+    consumer, meter, readings = meter_history
+    current = readings[-1]
+    current.value = Decimal(308)
+    current.source = MeterReading.Source.PHOTO
+    current.recognized_value = Decimal(307)
+    current.recognition_confidence = Decimal("0.8225")
+    current.photo = "meter-readings/demo.jpg"
+    current.save()
+    anomaly = detect_reading_anomaly(reading=current, detector=StubDetector(True))
+    anomaly.model_version = MODEL_VERSION
+    anomaly.review_comment = "Проверить фото"
+    anomaly.save()
+    ConsumptionAnomaly.objects.create(
+        consumer=consumer, period=date(2026, 7, 1), anomaly_score=Decimal("0.6"),
+        description="Старая запись", model_version="unknown",
+    )
+    employee = User.objects.create_user(username="cards_employee", role=User.Role.EMPLOYEE)
+    client.force_login(employee)
+
+    response = client.get(reverse("anomaly_list"))
+    assert response.status_code == 200
+    html = response.content.decode()
+    for expected in (
+        consumer.full_name, meter.serial_number, "1 мая 2026 — 1 июня 2026",
+        "182 кВт·ч", "308 кВт·ч", "126 кВт·ч", "21 → 20 → 21 кВт·ч",
+        "20,67 кВт·ч", "×6,10 (+509,68%)", "Фотография", "307 кВт·ч", "82,25%",
+        'src="/media/meter-readings/demo.jpg"', "IsolationForest", MODEL_VERSION,
+        "Оценка нетипичности", "0,90000", "Обнаружено", "Проверить фото",
+        "Старая запись", "Недостаточно истории для сравнения.", "Нет данных",
+    ):
+        assert expected in html
+    assert html.count("Результат OCR") == 1
+    assert html.count("Уверенность OCR") == 1
+    assert html.count("<img ") == 1
+
+
+def test_card_keeps_zero_consumption_and_omits_comparison_to_zero(meter_history):
+    consumer, meter, readings = meter_history
+    MeterReading.objects.filter(meter=meter).update(value=Decimal(0))
+    current = MeterReading.objects.get(pk=readings[-1].pk)
+    anomaly = detect_reading_anomaly(reading=current, detector=StubDetector(True))
+
+    card = build_anomaly_card(anomaly)
+    assert card.consumption == 0
+    assert card.average == 0
+    assert card.ratio is None
+    assert card.percent_change is None

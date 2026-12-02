@@ -4,32 +4,104 @@
 
 {% block content %}
 <div class="container py-5">
-  <div class="d-flex justify-content-between align-items-center mb-4">
-    <div>
-      <h1 class="h3 mb-1">Аномалии потребления</h1>
-      <p class="text-muted mb-0">ML-оценка нетипичного потребления, требующая проверки сотрудника</p>
-    </div>
-    <a href="{% url 'employee_dashboard' %}" class="btn btn-outline-secondary">Назад</a>
-  </div>
-  {% for anomaly in anomalies %}
-    <div class="card border-0 shadow-sm mb-3">
-      <div class="card-body">
-        <div class="d-flex justify-content-between">
-          <h2 class="h5">{{ anomaly.consumer.full_name }}</h2>
-          <span class="badge text-bg-warning">{{ anomaly.get_status_display }}</span>
-        </div>
-        <p class="mb-1">Период: {{ anomaly.period }} · Оценка: {{ anomaly.anomaly_score }}</p>
-        <p class="text-muted">{{ anomaly.description }}</p>
-        <form method="post" action="{% url 'anomaly_review_action' anomaly.pk %}" class="row g-2">
-          {% csrf_token %}
-          <div class="col-md-7">
-            <input type="text" name="comment" class="form-control" value="{{ anomaly.review_comment }}" placeholder="Комментарий сотрудника">
+  <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <h1 class="h3 mb-0">Аномалии потребления</h1>
+    <a href="{% url 'employee_dashboard' %}" class="btn btn-outline-secondary">Панель сотрудника</a>
+  </header>
+
+  {% for card in cards %}
+    {% with anomaly=card.anomaly reading=card.anomaly.reading %}
+    <article class="card border-0 shadow-sm mb-4" aria-labelledby="anomaly-{{ anomaly.pk }}">
+      <div class="card-body p-3 p-md-4">
+        <header class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+          <div>
+            <h2 class="h5 mb-1" id="anomaly-{{ anomaly.pk }}">{{ anomaly.consumer.full_name }}</h2>
+            <p class="text-body-secondary mb-0">
+              Прибор учёта: {% if card.meter %}{{ card.meter.serial_number }}{% if card.meter.model_name %} ({{ card.meter.model_name }}){% endif %}{% else %}не указан{% endif %}
+              · Период: {% if card.previous and card.previous.reading_date != anomaly.period %}{{ card.previous.reading_date|date:"j E Y" }} — {% endif %}{{ anomaly.period|date:"j E Y" }}
+            </p>
+            <p class="text-body-secondary small mb-0">Обнаружено {{ anomaly.detected_at|date:"j E Y, H:i" }}</p>
           </div>
-          <div class="col-auto"><button name="action" value="confirm" class="btn btn-success">Подтвердить</button></div>
-          <div class="col-auto"><button name="action" value="reject" class="btn btn-outline-danger">Отклонить</button></div>
+          <span class="badge {% if anomaly.status == 'CONFIRMED' %}text-bg-success{% elif anomaly.status == 'REJECTED' %}text-bg-secondary{% elif anomaly.status == 'REVIEWING' %}text-bg-info{% else %}text-bg-warning{% endif %}">
+            {{ anomaly.get_status_display }}
+          </span>
+        </header>
+
+        {% if anomaly.description %}
+          <p class="alert alert-warning py-2 mb-3">{{ anomaly.description }}</p>
+        {% endif %}
+
+        <div class="row g-3 mb-3">
+          <section class="col-lg-6">
+            <div class="bg-body-tertiary rounded p-3 h-100">
+              <h3 class="h6">Показания и расход</h3>
+              <dl class="row mb-0">
+                <dt class="col-sm-7 fw-normal">Предыдущее показание</dt>
+                <dd class="col-sm-5">{% if card.previous %}{{ card.previous.value|floatformat:"-3" }} кВт·ч{% else %}Нет данных{% endif %}</dd>
+                <dt class="col-sm-7 fw-normal">Текущее показание</dt>
+                <dd class="col-sm-5">{% if reading %}{{ reading.value|floatformat:"-3" }} кВт·ч{% else %}Нет данных{% endif %}</dd>
+                <dt class="col-sm-7">Расход за период</dt>
+                <dd class="col-sm-5 fw-semibold mb-0">{% if card.consumption != None %}{{ card.consumption|floatformat:"-6" }} кВт·ч{% else %}Нет данных{% endif %}</dd>
+              </dl>
+            </div>
+          </section>
+          <section class="col-lg-6">
+            <div class="bg-body-tertiary rounded p-3 h-100">
+              <h3 class="h6">Сравнение с недавним расходом</h3>
+              {% if card.recent_consumptions %}
+                <p class="mb-1">Последние расходы: <strong>{% for value in card.recent_consumptions %}{{ value|floatformat:"-6" }}{% if not forloop.last %} → {% endif %}{% endfor %} кВт·ч</strong></p>
+                <p class="mb-1">Средний недавний расход: <strong>{{ card.average|floatformat:"-2" }} кВт·ч</strong></p>
+                {% if card.ratio != None %}
+                  <p class="mb-0">Относительно среднего: <strong>×{{ card.ratio|floatformat:"-2" }} ({% if card.percent_change > 0 %}+{% endif %}{{ card.percent_change|floatformat:"-2" }}%)</strong></p>
+                {% elif card.average == 0 %}
+                  <p class="text-body-secondary mb-0">Сравнение недоступно при нулевом среднем расходе.</p>
+                {% else %}
+                  <p class="text-body-secondary mb-0">Нет данных о расходе за текущий период.</p>
+                {% endif %}
+              {% else %}
+                <p class="text-body-secondary mb-0">Недостаточно истории для сравнения.</p>
+              {% endif %}
+            </div>
+          </section>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <section class="col-lg-6">
+            <h3 class="h6">Источник показания</h3>
+            <p class="mb-1">{% if reading %}{{ reading.get_source_display }}{% else %}Нет данных{% endif %}</p>
+            {% if reading and reading.recognized_value != None %}
+              <p class="mb-1">Результат OCR: <strong>{{ reading.recognized_value|floatformat:"-3" }} кВт·ч</strong></p>
+            {% endif %}
+            {% if card.ocr_percent != None %}
+              <p class="mb-1">Уверенность OCR: <strong>{{ card.ocr_percent|floatformat:"-2" }}%</strong></p>
+            {% endif %}
+            {% if reading.photo %}
+              <a href="{{ reading.photo.url }}" class="d-inline-block mt-2">
+                <img src="{{ reading.photo.url }}" class="img-thumbnail" style="max-width: min(100%, 16rem); max-height: 10rem;" loading="lazy" alt="Открыть фотографию счётчика">
+              </a>
+            {% endif %}
+          </section>
+          <section class="col-lg-6">
+            <h3 class="h6">ML-анализ</h3>
+            <p class="mb-1">Алгоритм: {{ card.algorithm|default:"не указан" }}</p>
+            <p class="mb-1">Версия модели: {{ anomaly.model_version|default:"не указана" }}</p>
+            <p class="mb-1">Оценка нетипичности: <strong>{{ anomaly.anomaly_score|floatformat:"5" }}</strong></p>
+            <p class="text-body-secondary small mb-0">Внутренний показатель модели отражает, насколько нетипично потребление относительно данных обучения. Оценка не является вероятностью.</p>
+          </section>
+        </div>
+
+        <form method="post" action="{% url 'anomaly_review_action' anomaly.pk %}" class="border-top pt-3">
+          {% csrf_token %}
+          <label for="comment-{{ anomaly.pk }}" class="form-label">Комментарий сотрудника</label>
+          <textarea id="comment-{{ anomaly.pk }}" name="comment" class="form-control mb-2" rows="2">{{ anomaly.review_comment }}</textarea>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="submit" name="action" value="confirm" class="btn btn-success">Подтвердить аномалию</button>
+            <button type="submit" name="action" value="reject" class="btn btn-outline-danger">Отклонить</button>
+          </div>
         </form>
       </div>
-    </div>
+    </article>
+    {% endwith %}
   {% empty %}
     <div class="alert alert-info">Аномалий пока не обнаружено.</div>
   {% endfor %}

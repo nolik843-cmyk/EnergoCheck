@@ -27,6 +27,7 @@ from consumers.services import (
     review_meter_reading,
     submit_manual_reading,
 )
+from employee.anomaly_cards import build_anomaly_card
 from employee.forms import (
     ConsumerCreateForm,
     ContractForm,
@@ -176,11 +177,11 @@ def photo_reading_create_view(request: HttpRequest, consumer_id: int) -> HttpRes
 @login_required
 @user_passes_test(is_employee)
 def anomaly_list_view(request: HttpRequest) -> HttpResponse:
-    anomalies = ConsumptionAnomaly.objects.select_related("consumer", "meter", "reading")
+    anomalies = ConsumptionAnomaly.objects.select_related("consumer", "meter", "reading__meter")
     return render(
         request,
         "employee/anomaly_list.html",
-        {"anomalies": anomalies, "title": "Аномалии потребления"},
+        {"cards": [build_anomaly_card(anomaly) for anomaly in anomalies], "title": "Аномалии потребления"},
     )
 
 
@@ -276,4 +277,5 @@ def anomaly_review_action_view(request: HttpRequest, anomaly_id: int) -> HttpRes
             anomaly.status = ConsumptionAnomaly.Status.REVIEWING
         anomaly.review_comment = request.POST.get("comment", "").strip()
         anomaly.save(update_fields=["status", "review_comment"])
+        messages.success(request, "Решение по аномалии сохранено.")
     return redirect("anomaly_list")
