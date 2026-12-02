@@ -3,6 +3,7 @@ from __future__ import annotations
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 
 from consumers.models import (
@@ -44,14 +45,17 @@ def consumer_create_view(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
         form = ConsumerCreateForm(request.POST)
         if form.is_valid():
-            create_consumer(
-                user=form.cleaned_data.get("user"),
-                account_number=form.cleaned_data["account_number"],
-                full_name=form.cleaned_data["full_name"],
-                address=form.cleaned_data["address"],
-                contract_number=form.cleaned_data["contract_number"],
-                tariff_rate=form.cleaned_data["tariff_rate"],
-            )
+            with transaction.atomic():
+                user = form.cleaned_data.get("user") or form.create_requested_user()
+                create_consumer(
+                    user=user,
+                    account_number=form.cleaned_data["account_number"],
+                    full_name=form.cleaned_data["full_name"],
+                    address=form.cleaned_data["address"],
+                    phone=form.cleaned_data["phone"],
+                    contract_number=form.cleaned_data["contract_number"],
+                    tariff_rate=form.cleaned_data["tariff_rate"],
+                )
             return redirect("consumer_list")
     else:
         form = ConsumerCreateForm()
