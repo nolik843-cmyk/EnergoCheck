@@ -24,6 +24,7 @@
           <h2 class="h5 mb-3">Данные абонента</h2>
           <ul class="list-group list-group-flush">
             <li class="list-group-item"><strong>Адрес:</strong> {{ consumer.address }}</li>
+            <li class="list-group-item"><strong>Телефон:</strong> {{ consumer.phone|default:"Не указан" }}</li>
             <li class="list-group-item"><strong>Договор:</strong> {{ consumer.contract_number }}</li>
             <li class="list-group-item"><strong>Тариф:</strong> {{ consumer.tariff_rate }} ₽/кВт·ч</li>
             <li class="list-group-item"><strong>Статус:</strong> {% if consumer.is_active %}Активен{% else %}Неактивен{% endif %}</li>
