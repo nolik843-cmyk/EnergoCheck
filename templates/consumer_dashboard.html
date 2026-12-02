@@ -30,6 +30,7 @@
               <strong>{{ invoice.billing_period }}</strong>
               <span class="float-end">{{ invoice.total_amount }} ₽</span>
               <div class="small text-muted">{{ invoice.get_status_display }}</div>
+              <a href="{% url 'invoice_pdf' invoice.pk %}" class="btn btn-sm btn-outline-secondary mt-2">Счёт PDF</a>
               {% if invoice.status != 'PAID' %}
                 <a href="{% url 'payment_create' invoice.pk %}" class="btn btn-sm btn-success mt-2">Оплатить (демо)</a>
               {% endif %}
