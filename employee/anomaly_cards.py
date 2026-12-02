@@ -2,10 +2,11 @@ from dataclasses import dataclass
 from decimal import Decimal
 from itertools import pairwise
 
-from django.db.models import Q
-
+from consumers.anomaly_services import readings_before
 from consumers.models import ConsumptionAnomaly, Meter, MeterReading
 from integrations.ml.anomaly_detector import MODEL_VERSION
+
+from .reading_corrections import may_correct_reading
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,7 @@ class AnomalyCard:
     percent_change: Decimal | None
     ocr_percent: Decimal | None
     algorithm: str | None
+    correction_allowed: bool
 
 
 def build_anomaly_card(anomaly: ConsumptionAnomaly) -> AnomalyCard:
@@ -31,11 +33,7 @@ def build_anomaly_card(anomaly: ConsumptionAnomaly) -> AnomalyCard:
         status=MeterReading.Status.CONFIRMED,
     )
     if reading:
-        history = history.filter(
-            Q(reading_date__lt=reading.reading_date)
-            | Q(reading_date=reading.reading_date, created_at__lt=reading.created_at)
-            | Q(reading_date=reading.reading_date, created_at=reading.created_at, pk__lt=reading.pk)
-        )
+        history = history.filter(readings_before(reading))
     else:
         history = history.filter(reading_date__lt=anomaly.period)
 
@@ -66,4 +64,5 @@ def build_anomaly_card(anomaly: ConsumptionAnomaly) -> AnomalyCard:
         percent_change=(ratio - 1) * 100 if ratio is not None else None,
         ocr_percent=confidence * 100 if confidence is not None else None,
         algorithm="IsolationForest" if anomaly.model_version == MODEL_VERSION else None,
+        correction_allowed=may_correct_reading(reading),
     )

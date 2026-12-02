@@ -10,6 +10,12 @@ from consumers.models import Consumer, Contract, Meter, SupplyObject
 User = get_user_model()
 
 
+class AnomalyReadingCorrectionForm(forms.Form):
+    expected = forms.DecimalField(max_digits=12, decimal_places=3, localize=True)
+    value = forms.DecimalField(max_digits=12, decimal_places=3, min_value=Decimal(0), localize=True)
+    reason = forms.CharField(max_length=1000)
+
+
 class ConsumerCreateForm(forms.ModelForm):
     new_username = forms.CharField(
         label="Новый логин",

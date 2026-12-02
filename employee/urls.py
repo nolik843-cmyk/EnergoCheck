@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    anomaly_correct_reading_view,
     anomaly_list_view,
     anomaly_review_action_view,
     consumer_create_view,
@@ -28,6 +29,7 @@ urlpatterns = [
     path("meters/create/", meter_create_view, name="meter_create"),
     path("readings/review/", meter_reading_review_view, name="meter_reading_review"),
     path("anomalies/", anomaly_list_view, name="anomaly_list"),
+    path("anomalies/<int:anomaly_id>/correct-reading/", anomaly_correct_reading_view, name="anomaly_correct_reading"),
     path("anomalies/<int:anomaly_id>/review/", anomaly_review_action_view, name="anomaly_review_action"),
     path(
         "consumers/<int:consumer_id>/reading/photo/",

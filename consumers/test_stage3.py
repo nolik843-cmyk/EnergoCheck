@@ -5,6 +5,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 
+from billing.services import create_invoice_for_consumer
 from consumers.anomaly_services import (
     build_anomaly_features,
     build_training_features,
@@ -212,3 +213,98 @@ def test_card_keeps_zero_consumption_and_omits_comparison_to_zero(meter_history)
     assert card.average == 0
     assert card.ratio is None
     assert card.percent_change is None
+
+
+@pytest.fixture
+def correction_case(client, meter_history, settings, tmp_path):
+    settings.ML_MODELS_DIR = tmp_path
+    _, _, readings = meter_history
+    current = readings[-1]
+    current.source = MeterReading.Source.PHOTO
+    current.photo = "meter-readings/demo.jpg"
+    current.recognized_value = Decimal(202)
+    current.recognition_confidence = Decimal("0.8225")
+    current.save()
+    anomaly = detect_reading_anomaly(reading=current, detector=StubDetector(True))
+    employee = User.objects.create_user(username="correcting_employee", role=User.Role.EMPLOYEE)
+    client.force_login(employee)
+    url = reverse("anomaly_correct_reading", kwargs={"anomaly_id": anomaly.pk})
+    return current, anomaly, employee, url
+
+
+def test_employee_corrects_reading_and_rechecks_ml(client, correction_case, settings, monkeypatch):
+    current, anomaly, employee, url = correction_case
+    MeterReading.objects.create(
+        consumer=current.consumer, meter=current.meter, reading_date=date(2026, 7, 1), value=250,
+    )
+    (settings.ML_MODELS_DIR / "consumption_anomaly.joblib").touch()
+
+    class Detector:
+        def __init__(self, *, model_path):
+            assert model_path.exists()
+
+        def predict(self, features):
+            assert features[0] == 18.125
+            return AnomalyPrediction(False, Decimal("0.42000"), MODEL_VERSION, "Расход в пределах профиля.")
+
+    monkeypatch.setattr("employee.reading_corrections.ConsumptionAnomalyDetector", Detector)
+    assert "Исправить показание" in client.get(reverse("anomaly_list")).content.decode()
+    assert client.get(url).status_code == 405
+    response = client.post(url, {"expected": "202.000", "value": "200,125", "reason": "Сверено с фото"}, follow=True)
+
+    current.refresh_from_db()
+    anomaly.refresh_from_db()
+    correction = anomaly.corrections.get()
+    assert current.value == Decimal("200.125")
+    assert current.recognized_value == Decimal(202)
+    assert current.recognition_confidence == Decimal("0.8225")
+    assert current.photo.name == "meter-readings/demo.jpg"
+    assert correction.employee == employee
+    assert correction.previous_value == Decimal(202)
+    assert correction.corrected_value == Decimal("200.125")
+    assert correction.reason == "Сверено с фото"
+    assert correction.ml_rechecked
+    assert anomaly.status == ConsumptionAnomaly.Status.REVIEWING
+    assert anomaly.anomaly_score == Decimal("0.42000")
+    for expected in ("18,125", "Сверено с фото", "Расход в пределах профиля.", "0,42000"):
+        assert expected in response.content.decode()
+
+
+@pytest.mark.parametrize(("previous", "current"), [(182, 202), (202, 230)])
+def test_billed_reading_cannot_be_corrected(client, correction_case, previous, current):
+    reading, anomaly, _, url = correction_case
+    create_invoice_for_consumer(
+        reading.consumer, "2026-06", Decimal(previous), Decimal(current), date(2026, 7, 10),
+    )
+
+    response = client.post(url, {"expected": "202", "value": "200", "reason": "Сверено"}, follow=True)
+    assert "Исправить показание" not in response.content.decode()
+    assert "могло быть использовано в счёте" in response.content.decode()
+    reading.refresh_from_db()
+    assert reading.value == 202
+    assert not anomaly.corrections.exists()
+
+
+def test_correction_without_model_keeps_prior_score_labeled(client, correction_case):
+    reading, anomaly, _, url = correction_case
+    response = client.post(url, {"expected": "202", "value": "200", "reason": "Сверено"}, follow=True)
+    assert "Оценка нетипичности до исправления" in response.content.decode()
+    assert not anomaly.corrections.get().ml_rechecked
+    assert MeterReading.objects.get(pk=reading.pk).value == 200
+
+
+@pytest.mark.parametrize(("expected", "value", "reason"), [
+    ("201", "200", "Устаревшее значение"),
+    ("202", "180", "Меньше предыдущего"),
+    ("202", "251", "Больше следующего"),
+    ("202", "200", ""),
+])
+def test_invalid_correction_does_not_change_reading(client, correction_case, expected, value, reason):
+    reading, anomaly, _, url = correction_case
+    MeterReading.objects.create(
+        consumer=reading.consumer, meter=reading.meter, reading_date=date(2026, 7, 1), value=250,
+    )
+    client.post(url, {"expected": expected, "value": value, "reason": reason})
+    reading.refresh_from_db()
+    assert reading.value == 202
+    assert not anomaly.corrections.exists()

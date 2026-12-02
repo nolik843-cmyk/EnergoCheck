@@ -5,7 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from django.conf import settings
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from integrations.ml.anomaly_detector import ConsumptionAnomalyDetector
@@ -13,10 +13,18 @@ from integrations.ml.anomaly_detector import ConsumptionAnomalyDetector
 from .models import ConsumptionAnomaly, MeterReading
 
 
+def readings_before(reading: MeterReading) -> Q:
+    return (
+        Q(reading_date__lt=reading.reading_date)
+        | Q(reading_date=reading.reading_date, created_at__lt=reading.created_at)
+        | Q(reading_date=reading.reading_date, created_at=reading.created_at, pk__lt=reading.pk)
+    )
+
+
 def build_anomaly_features(readings: QuerySet[MeterReading]) -> list[list[float]]:
     confirmed = list(
         readings.filter(status=MeterReading.Status.CONFIRMED)
-        .order_by("reading_date", "created_at")
+        .order_by("reading_date", "created_at", "pk")
         .only("reading_date", "value")
     )
     if len(confirmed) < 2:

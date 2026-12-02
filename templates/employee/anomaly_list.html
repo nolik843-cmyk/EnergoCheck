@@ -10,7 +10,7 @@
   </header>
 
   {% for card in cards %}
-    {% with anomaly=card.anomaly reading=card.anomaly.reading %}
+    {% with anomaly=card.anomaly reading=card.anomaly.reading correction=card.anomaly.latest_corrections.0 %}
     <article class="card border-0 shadow-sm mb-4" aria-labelledby="anomaly-{{ anomaly.pk }}">
       <div class="card-body p-3 p-md-4">
         <header class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
@@ -28,7 +28,7 @@
         </header>
 
         {% if anomaly.description %}
-          <p class="alert alert-warning py-2 mb-3">{{ anomaly.description }}</p>
+          <p class="alert alert-warning py-2 mb-3">{% if correction and not correction.ml_rechecked %}До исправления: {% endif %}{{ anomaly.description }}</p>
         {% endif %}
 
         <div class="row g-3 mb-3">
@@ -85,10 +85,34 @@
             <h3 class="h6">ML-анализ</h3>
             <p class="mb-1">Алгоритм: {{ card.algorithm|default:"не указан" }}</p>
             <p class="mb-1">Версия модели: {{ anomaly.model_version|default:"не указана" }}</p>
-            <p class="mb-1">Оценка нетипичности: <strong>{{ anomaly.anomaly_score|floatformat:"5" }}</strong></p>
+            <p class="mb-1">Оценка нетипичности{% if correction and not correction.ml_rechecked %} до исправления{% endif %}: <strong>{{ anomaly.anomaly_score|floatformat:"5" }}</strong></p>
             <p class="text-body-secondary small mb-0">Внутренний показатель модели отражает, насколько нетипично потребление относительно данных обучения. Оценка не является вероятностью.</p>
           </section>
         </div>
+
+        {% if correction %}
+          <div class="bg-body-tertiary rounded p-3 mb-3">
+            <h3 class="h6">Последнее исправление</h3>
+            <p class="mb-1">{{ correction.previous_value|floatformat:"-3" }} → {{ correction.corrected_value|floatformat:"-3" }} кВт·ч · {{ correction.created_at|date:"j E Y, H:i" }}{% if correction.employee %} · {{ correction.employee.get_full_name|default:correction.employee.username }}{% endif %}</p>
+            <p class="mb-0">{{ correction.reason }}</p>
+          </div>
+        {% endif %}
+        {% if card.correction_allowed %}
+          <details class="mb-3">
+            <summary class="text-primary">Исправить показание</summary>
+            <form method="post" action="{% url 'anomaly_correct_reading' anomaly.pk %}" class="bg-body-tertiary rounded p-3 mt-2">
+              {% csrf_token %}
+              <input type="hidden" name="expected" value="{{ reading.value|floatformat:'3u' }}">
+              <label for="reading-{{ anomaly.pk }}" class="form-label">Новое показание, кВт·ч</label>
+              <input id="reading-{{ anomaly.pk }}" type="text" inputmode="decimal" name="value" class="form-control mb-2" required>
+              <label for="reason-{{ anomaly.pk }}" class="form-label">Причина исправления</label>
+              <textarea id="reason-{{ anomaly.pk }}" name="reason" class="form-control mb-2" rows="2" maxlength="1000" required></textarea>
+              <button type="submit" class="btn btn-primary">Сохранить исправление</button>
+            </form>
+          </details>
+        {% elif reading.status == 'CONFIRMED' %}
+          <p class="text-body-secondary small">Исправление недоступно: значение показания совпадает с показанием в счёте потребителя.</p>
+        {% endif %}
 
         <form method="post" action="{% url 'anomaly_review_action' anomaly.pk %}" class="border-top pt-3">
           {% csrf_token %}

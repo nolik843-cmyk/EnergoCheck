@@ -13,6 +13,7 @@ from consumers.models import Consumer, Contract
 from .models import Invoice, Payment, Tariff
 
 
+@transaction.atomic
 def create_invoice_for_consumer(
     consumer: Consumer,
     billing_period: str,
@@ -21,6 +22,7 @@ def create_invoice_for_consumer(
     due_date: date,
     tariff_rate: Decimal | None = None,
 ) -> Invoice:
+    Consumer.objects.select_for_update().get(pk=consumer.pk)
     if current_reading < previous_reading:
         raise ValidationError("Текущее показание не может быть меньше предыдущего.")
     rate = tariff_rate or consumer.tariff_rate
@@ -70,6 +72,7 @@ def generate_invoice(
     if due_date < period_end:
         raise ValidationError("Срок оплаты не может быть раньше конца расчётного периода.")
 
+    Consumer.objects.select_for_update().get(pk=contract.consumer_id)
     billing_period = period_end.strftime("%Y-%m")
     existing = Invoice.objects.filter(contract=contract, billing_period=billing_period).first()
     if existing is not None:

@@ -7,7 +7,10 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.db import transaction
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from consumers.models import (
     Consumer,
@@ -15,6 +18,7 @@ from consumers.models import (
     Contract,
     Meter,
     MeterReading,
+    ReadingCorrection,
     SupplyObject,
 )
 from consumers.services import (
@@ -29,6 +33,7 @@ from consumers.services import (
 )
 from employee.anomaly_cards import build_anomaly_card
 from employee.forms import (
+    AnomalyReadingCorrectionForm,
     ConsumerCreateForm,
     ContractForm,
     MeterForm,
@@ -36,6 +41,7 @@ from employee.forms import (
     PhotoReadingForm,
     SupplyObjectForm,
 )
+from employee.reading_corrections import correct_anomalous_reading
 from integrations.meter_ocr.factory import get_meter_reading_recognizer
 
 
@@ -177,12 +183,38 @@ def photo_reading_create_view(request: HttpRequest, consumer_id: int) -> HttpRes
 @login_required
 @user_passes_test(is_employee)
 def anomaly_list_view(request: HttpRequest) -> HttpResponse:
-    anomalies = ConsumptionAnomaly.objects.select_related("consumer", "meter", "reading__meter")
+    anomalies = ConsumptionAnomaly.objects.select_related("consumer", "meter", "reading__meter").prefetch_related(
+        Prefetch(
+            "corrections",
+            queryset=ReadingCorrection.objects.select_related("employee").order_by("-pk")[:1],
+            to_attr="latest_corrections",
+        )
+    )
     return render(
         request,
         "employee/anomaly_list.html",
         {"cards": [build_anomaly_card(anomaly) for anomaly in anomalies], "title": "Аномалии потребления"},
     )
+
+
+@login_required
+@user_passes_test(is_employee)
+@require_POST
+def anomaly_correct_reading_view(request: HttpRequest, anomaly_id: int) -> HttpResponse:
+    anomaly = get_object_or_404(ConsumptionAnomaly, pk=anomaly_id)
+    form = AnomalyReadingCorrectionForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Введите корректное неотрицательное показание и причину исправления (до 1000 знаков).")
+    else:
+        try:
+            correction = correct_anomalous_reading(anomaly=anomaly, employee=request.user, **form.cleaned_data)
+        except ValidationError as error:
+            messages.error(request, error.message)
+        else:
+            messages.success(request, "Показание исправлено. Расход и сравнение пересчитаны.")
+            if not correction.ml_rechecked:
+                messages.warning(request, "Повторная ML-проверка недоступна. На карточке сохранена прежняя оценка.")
+    return redirect(f"{reverse('anomaly_list')}#anomaly-{anomaly.pk}")
 
 
 @login_required

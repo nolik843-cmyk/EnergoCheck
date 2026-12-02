@@ -244,3 +244,13 @@ class ConsumptionAnomaly(models.Model):
 
     def __str__(self) -> str:
         return f"{self.consumer.full_name} / {self.period} / {self.anomaly_score}"
+
+
+class ReadingCorrection(models.Model):
+    anomaly = models.ForeignKey(ConsumptionAnomaly, on_delete=models.CASCADE, related_name="corrections")
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    previous_value = models.DecimalField(max_digits=12, decimal_places=3)
+    corrected_value = models.DecimalField(max_digits=12, decimal_places=3)
+    reason = models.TextField()
+    ml_rechecked = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)
