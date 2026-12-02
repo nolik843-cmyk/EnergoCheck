@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "notifications.apps.NotificationsConfig",
     "analytics.apps.AnalyticsConfig",
     "employee.apps.EmployeeConfig",
+    "operations.apps.OperationsConfig",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -98,3 +99,5 @@ LOGOUT_REDIRECT_URL = "/accounts/login/"
 
 METER_OCR_BACKEND = os.getenv("METER_OCR_BACKEND", "easyocr").lower()
 METER_OCR_CONFIDENCE_THRESHOLD = Decimal(os.getenv("METER_OCR_CONFIDENCE_THRESHOLD", "0.75"))
+
+CONNECTION_RATE_PER_KW = os.getenv("CONNECTION_RATE_PER_KW", "1000.00")
