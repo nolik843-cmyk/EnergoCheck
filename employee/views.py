@@ -5,7 +5,14 @@ from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
-from consumers.models import Consumer, ConsumptionAnomaly, Meter, MeterReading
+from consumers.models import (
+    Consumer,
+    ConsumptionAnomaly,
+    Contract,
+    Meter,
+    MeterReading,
+    SupplyObject,
+)
 from consumers.services import (
     create_consumer,
     create_contract,
@@ -201,7 +208,6 @@ def consumer_edit_view(request: HttpRequest, pk: int) -> HttpResponse:
 @login_required
 @user_passes_test(is_employee)
 def supply_object_edit_view(request: HttpRequest, pk: int) -> HttpResponse:
-    from consumers.models import SupplyObject
     obj = get_object_or_404(SupplyObject, pk=pk)
     form = SupplyObjectForm(request.POST or None, instance=obj)
     if request.method == "POST" and form.is_valid():
@@ -213,7 +219,6 @@ def supply_object_edit_view(request: HttpRequest, pk: int) -> HttpResponse:
 @login_required
 @user_passes_test(is_employee)
 def contract_edit_view(request: HttpRequest, pk: int) -> HttpResponse:
-    from consumers.models import Contract
     contract = get_object_or_404(Contract, pk=pk)
     form = ContractForm(request.POST or None, instance=contract)
     if request.method == "POST" and form.is_valid():
