@@ -112,19 +112,19 @@ def populate_demo_data() -> None:
         )
         meters.append(meter)
 
-    for index, (consumer, meter) in enumerate(zip(created_consumers, meters, strict=True), start=1):
-        MeterReading.objects.get_or_create(
-            consumer=consumer,
-            meter=meter,
-            reading_date=date(2026, 8, 25),
-            defaults={"value": Decimal(f"{150 + index * 20}.000")},
-        )
-        MeterReading.objects.get_or_create(
-            consumer=consumer,
-            meter=meter,
-            reading_date=date(2026, 9, 25),
-            defaults={"value": Decimal(f"{200 + index * 25}.500")},
-        )
+    for index, (consumer, meter) in enumerate(
+        zip(created_consumers, meters, strict=True),
+        start=1,
+    ):
+        base_value = Decimal(1000 * index)
+        monthly_growth = Decimal(35 + index * 5)
+        for month in range(1, 10):
+            MeterReading.objects.get_or_create(
+                consumer=consumer,
+                meter=meter,
+                reading_date=date(2026, month, 25),
+                defaults={"value": base_value + monthly_growth * month},
+            )
 
     invoice_1 = get_or_create_demo_invoice(
         consumer=created_consumers[0],
