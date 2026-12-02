@@ -38,7 +38,7 @@ jobs:
       DB_PASSWORD: postgres
       DB_HOST: 127.0.0.1
       DB_PORT: "5432"
-      SECRET_KEY: ci-secret-key
+      SECRET_KEY: ci-only-secret-key-that-is-long-enough-for-django-deployment-checks-2026
       DEBUG: "False"
 
     steps:
@@ -58,6 +58,8 @@ jobs:
         run: docker compose config
       - name: Django system check
         run: python manage.py check
+      - name: Django deployment security check
+        run: python manage.py check --deploy --settings=config.settings.prod --fail-level WARNING
       - name: Check migrations
         run: python manage.py makemigrations --check --dry-run
       - name: Run tests
