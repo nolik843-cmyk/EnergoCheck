@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import QuerySet
@@ -164,7 +165,7 @@ def recognize_photo_reading(
     photo,
     recognizer: MeterReadingRecognizer,
     entered_by=None,
-    confidence_threshold: Decimal = Decimal("0.75"),
+    confidence_threshold: Decimal | None = None,
 ) -> MeterReading:
     if meter.supply_object.consumer_id != consumer.id:
         raise ValidationError("Выбранный прибор учета не принадлежит потребителю.")
@@ -196,9 +197,10 @@ def recognize_photo_reading(
         )
     photo.seek(0)
     value = result.value or Decimal("0.000")
+    threshold = confidence_threshold or settings.METER_OCR_CONFIDENCE_THRESHOLD
     status = (
         MeterReading.Status.CONFIRMED
-        if result.value is not None and result.confidence >= confidence_threshold
+        if result.value is not None and result.confidence >= threshold
         else MeterReading.Status.PENDING_REVIEW
     )
     reading = MeterReading.objects.create(
@@ -226,7 +228,7 @@ def import_camera_photo(
     reading_date: date,
     image_path: Path,
     recognizer: MeterReadingRecognizer,
-    confidence_threshold: Decimal = Decimal("0.75"),
+    confidence_threshold: Decimal | None = None,
 ) -> MeterReading | None:
     content = image_path.read_bytes()
     checksum = hashlib.sha256(content).hexdigest()
@@ -261,9 +263,10 @@ def import_camera_photo(
     except (UnidentifiedImageError, OSError) as exc:
         raise ValidationError("Файл не является корректным изображением.") from exc
 
+    threshold = confidence_threshold or settings.METER_OCR_CONFIDENCE_THRESHOLD
     status = (
         MeterReading.Status.CONFIRMED
-        if result.value is not None and result.confidence >= confidence_threshold
+        if result.value is not None and result.confidence >= threshold
         else MeterReading.Status.PENDING_REVIEW
     )
     reading = MeterReading.objects.create(
