@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
+
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
@@ -118,12 +121,29 @@ def meter_reading_review_action_view(request: HttpRequest, reading_id: int) -> H
     reading = get_object_or_404(MeterReading, pk=reading_id)
     if request.method == "POST":
         approved = request.POST.get("action") == "approve"
-        review_meter_reading(
-            reading=reading,
-            approved=approved,
-            reviewer=request.user,
-            comment=request.POST.get("comment", ""),
-        )
+        corrected_value = None
+        corrected_raw = request.POST.get("corrected_value", "").strip()
+        if approved and corrected_raw:
+            try:
+                corrected_value = Decimal(corrected_raw.replace(",", "."))
+            except InvalidOperation:
+                messages.error(request, "Исправленное показание указано в неверном формате.")
+                return redirect("meter_reading_review")
+        try:
+            review_meter_reading(
+                reading=reading,
+                approved=approved,
+                reviewer=request.user,
+                comment=request.POST.get("comment", ""),
+                corrected_value=corrected_value,
+            )
+        except ValidationError as error:
+            messages.error(request, error.message)
+        else:
+            messages.success(
+                request,
+                "Показание подтверждено." if approved else "Показание отклонено.",
+            )
     return redirect("meter_reading_review")
 
 
