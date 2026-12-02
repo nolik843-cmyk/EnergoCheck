@@ -14,7 +14,7 @@
             {% csrf_token %}
             {{ form.as_p }}
             <button type="submit" class="btn btn-primary">Распознать и отправить</button>
-            <a href="{% url 'consumer_dashboard' %}" class="btn btn-outline-secondary">Назад</a>
+            <a href="{% url 'my_meter_reading_create' %}" class="btn btn-outline-secondary">Назад</a>
           </form>
           {% if result %}
             <div class="alert {% if result.status == 'CONFIRMED' %}alert-success{% else %}alert-warning{% endif %} mt-4">

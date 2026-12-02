@@ -55,6 +55,20 @@ def test_consumer_can_submit_own_manual_reading(client, consumer_with_meter):
 
 
 @pytest.mark.django_db
+def test_consumer_reaches_photo_upload_from_reading_form(client, consumer_with_meter):
+    user, _, _ = consumer_with_meter
+    client.force_login(user)
+    manual = reverse("my_meter_reading_create")
+    photo = reverse("my_photo_reading_create")
+
+    dashboard = client.get(reverse("consumer_dashboard")).content.decode()
+    assert f'href="{manual}"' in dashboard
+    assert f'href="{photo}"' not in dashboard
+    assert f'href="{photo}"' in client.get(manual).content.decode()
+    assert f'href="{manual}" class="btn btn-outline-secondary">Назад' in client.get(photo).content.decode()
+
+
+@pytest.mark.django_db
 def test_consumer_cannot_submit_reading_for_another_meter(client, consumer_with_meter):
     user, consumer, _ = consumer_with_meter
     other = Consumer.objects.create(
