@@ -12,7 +12,7 @@ from .forms import (
     NetworkObjectForm,
     RepairForm,
 )
-from .models import ConnectionApplication, NetworkObject, Repair
+from .models import ConnectionApplication, Repair
 from .services import create_connection_application, update_repair_status
 
 
