@@ -138,12 +138,12 @@ def recognize_photo_reading(
         raise ValidationError("Файл не является корректным изображением.") from exc
 
     photo.seek(0)
-    temporary_path = Path(getattr(photo, "temporary_file_path", lambda: "")())
-    result = (
-        recognizer.recognize(temporary_path)
-        if temporary_path
-        else recognizer.recognize(Path(photo.name))
-    )
+    suffix = Path(getattr(photo, "name", "")).suffix or ".jpg"
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=True) as temporary_file:
+        temporary_file.write(photo.read())
+        temporary_file.flush()
+        result = recognizer.recognize(Path(temporary_file.name))
+    photo.seek(0)
     value = result.value or Decimal("0.000")
     status = (
         MeterReading.Status.CONFIRMED
