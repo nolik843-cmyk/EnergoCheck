@@ -138,7 +138,7 @@ class MeterReadingForm(forms.Form):
     meter = forms.ModelChoiceField(
         queryset=Meter.objects.none(),
         required=False,
-        label="Прибор учета",
+        label="Прибор учёта",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
     reading_date = forms.DateField(
@@ -162,7 +162,7 @@ class MeterReadingForm(forms.Form):
 class PhotoReadingForm(forms.Form):
     meter = forms.ModelChoiceField(
         queryset=Meter.objects.none(),
-        label="Прибор учета",
+        label="Прибор учёта",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
     reading_date = forms.DateField(
@@ -170,7 +170,7 @@ class PhotoReadingForm(forms.Form):
         widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
     )
     photo = forms.ImageField(
-        label="Фотография счетчика",
+        label="Фотография счётчика",
         widget=forms.ClearableFileInput(attrs={"class": "form-control", "accept": "image/*"}),
     )
 
