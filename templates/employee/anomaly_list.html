@@ -19,7 +19,15 @@
           <span class="badge text-bg-warning">{{ anomaly.get_status_display }}</span>
         </div>
         <p class="mb-1">Период: {{ anomaly.period }} · Оценка: {{ anomaly.anomaly_score }}</p>
-        <p class="text-muted mb-0">{{ anomaly.description }}</p>
+        <p class="text-muted">{{ anomaly.description }}</p>
+        <form method="post" action="{% url 'anomaly_review_action' anomaly.pk %}" class="row g-2">
+          {% csrf_token %}
+          <div class="col-md-7">
+            <input type="text" name="comment" class="form-control" value="{{ anomaly.review_comment }}" placeholder="Комментарий сотрудника">
+          </div>
+          <div class="col-auto"><button name="action" value="confirm" class="btn btn-success">Подтвердить</button></div>
+          <div class="col-auto"><button name="action" value="reject" class="btn btn-outline-danger">Отклонить</button></div>
+        </form>
       </div>
     </div>
   {% empty %}
