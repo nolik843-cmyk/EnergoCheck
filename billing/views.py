@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+from urllib.parse import urlencode
+
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+
+from consumers.models import Consumer
 
 from .forms import InvoiceCreateForm, InvoiceGenerationForm, PaymentCreateForm, ReconciliationForm, TariffForm
 from .models import Invoice
@@ -133,8 +137,6 @@ def invoice_pdf_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
 
 @login_required
 def reconciliation_pdf_view(request: HttpRequest, consumer_id: int) -> HttpResponse:
-    from consumers.models import Consumer
-
     consumer = get_object_or_404(Consumer, pk=consumer_id)
     if not request.user.is_employee and consumer.user_id != request.user.id:
         raise Http404
@@ -156,9 +158,6 @@ def reconciliation_pdf_view(request: HttpRequest, consumer_id: int) -> HttpRespo
 
 @login_required
 def reconciliation_request_view(request: HttpRequest, consumer_id: int) -> HttpResponse:
-    from urllib.parse import urlencode
-    from consumers.models import Consumer
-
     consumer = get_object_or_404(Consumer, pk=consumer_id)
     if not request.user.is_employee and consumer.user_id != request.user.id:
         raise Http404
