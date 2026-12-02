@@ -5,7 +5,6 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 
-from analytics.models import EnergyBalance
 from analytics.services import create_energy_balance, get_dashboard_summary, get_payment_report
 from billing.models import Invoice, Payment
 from consumers.models import Consumer, Meter, MeterReading, SupplyObject
