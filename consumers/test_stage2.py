@@ -3,6 +3,7 @@ from io import BytesIO
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
@@ -176,7 +177,7 @@ def test_employee_cannot_correct_reading_below_previous(consumer_with_meter):
         role=User.Role.EMPLOYEE,
     )
 
-    with pytest.raises(Exception, match="меньше предыдущего"):
+    with pytest.raises(ValidationError, match="меньше предыдущего"):
         review_meter_reading(
             reading=pending,
             approved=True,
