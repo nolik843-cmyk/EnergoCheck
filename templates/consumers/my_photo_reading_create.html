@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-lg-7">
+      <div class="card shadow-sm border-0">
+        <div class="card-body">
+          <h1 class="h3 mb-2">Показание по фотографии</h1>
+          <p class="text-muted">Система распознает цифры на счётчике. Результат с низкой уверенностью попадёт сотруднику на проверку.</p>
+          <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button type="submit" class="btn btn-primary">Распознать и отправить</button>
+            <a href="{% url 'consumer_dashboard' %}" class="btn btn-outline-secondary">Назад</a>
+          </form>
+          {% if result %}
+            <div class="alert {% if result.status == 'CONFIRMED' %}alert-success{% else %}alert-warning{% endif %} mt-4">
+              <strong>Распознано:</strong> {{ result.recognized_value|default:"не удалось" }}
+              {% if result.recognition_confidence != None %}
+                <br>Уверенность: {{ result.recognition_confidence }}
+              {% endif %}
+              <br>Статус: {{ result.get_status_display }}
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
