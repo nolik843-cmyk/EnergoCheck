@@ -4,6 +4,9 @@ from .views import (
     anomaly_correct_reading_view,
     anomaly_list_view,
     anomaly_review_action_view,
+    consumer_access_create_view,
+    consumer_access_list_view,
+    consumer_access_password_view,
     consumer_create_view,
     consumer_edit_view,
     contract_edit_view,
@@ -19,6 +22,9 @@ from .views import (
 )
 
 urlpatterns = [
+    path("users/", consumer_access_list_view, name="consumer_access_list"),
+    path("users/<int:pk>/create/", consumer_access_create_view, name="consumer_access_create"),
+    path("users/<int:pk>/password/", consumer_access_password_view, name="consumer_access_password"),
     path("consumers/create/", consumer_create_view, name="consumer_create"),
     path("consumers/<int:pk>/edit/", consumer_edit_view, name="consumer_edit"),
     path("objects/<int:pk>/edit/", supply_object_edit_view, name="supply_object_edit"),

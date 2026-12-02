@@ -15,6 +15,7 @@
             {% if user.is_employee %}
               <a class="nav-link" href="{% url 'employee_dashboard' %}">Панель сотрудника</a>
               <a class="nav-link" href="{% url 'consumer_list' %}">Потребители</a>
+              <a class="nav-link" href="{% url 'consumer_access_list' %}">Пользователи</a>
               <a class="nav-link" href="{% url 'billing_dashboard' %}">Биллинг</a>
               <a class="nav-link" href="{% url 'analytics_dashboard' %}">Аналитика</a>
               <a class="nav-link" href="{% url 'operations_dashboard' %}">Эксплуатация</a>

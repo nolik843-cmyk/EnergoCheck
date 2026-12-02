@@ -3,10 +3,11 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -35,6 +36,8 @@ from employee.anomaly_cards import build_anomaly_card
 from employee.forms import (
     AnomalyReadingCorrectionForm,
     ConsumerCreateForm,
+    ConsumerAccessForm,
+    ConsumerPasswordForm,
     ContractForm,
     MeterForm,
     MeterReadingForm,
@@ -44,9 +47,76 @@ from employee.forms import (
 from employee.reading_corrections import correct_anomalous_reading
 from integrations.meter_ocr.factory import get_meter_reading_recognizer
 
+User = get_user_model()
+
 
 def is_employee(user) -> bool:
     return user.is_authenticated and user.is_employee
+
+
+@login_required
+@user_passes_test(is_employee)
+def consumer_access_list_view(request: HttpRequest) -> HttpResponse:
+    consumers = Consumer.objects.select_related("user").order_by("full_name", "account_number")
+    return render(request, "employee/consumer_access_list.html", {"consumers": consumers})
+
+
+@login_required
+@user_passes_test(is_employee)
+def consumer_access_create_view(request: HttpRequest, pk: int) -> HttpResponse:
+    consumer = get_object_or_404(Consumer, pk=pk)
+    if consumer.user_id is not None:
+        messages.warning(request, "Для этого лицевого счёта уже есть учётная запись.")
+        return redirect("consumer_access_list")
+
+    form = ConsumerAccessForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                consumer = get_object_or_404(Consumer.objects.select_for_update(), pk=pk)
+                if consumer.user_id is not None:
+                    messages.warning(request, "Для этого лицевого счёта уже есть учётная запись.")
+                    return redirect("consumer_access_list")
+                consumer.user = form.save()
+                consumer.save(update_fields=["user"])
+        except IntegrityError:
+            if not User.objects.filter(username=form.cleaned_data["username"]).exists():
+                raise
+            form.add_error("username", "Этот логин уже занят.")
+        else:
+            messages.success(request, f"Создан доступ для лицевого счёта {consumer.account_number}. Логин: {consumer.user.username}.")
+            return redirect("consumer_access_list")
+
+    return render(request, "employee/consumer_access_form.html", {
+        "title": "Создать доступ", "consumer": consumer, "form": form,
+    })
+
+
+@login_required
+@user_passes_test(is_employee)
+def consumer_access_password_view(request: HttpRequest, pk: int) -> HttpResponse:
+    consumer = get_object_or_404(
+        Consumer.objects.select_related("user"), pk=pk,
+        user__role=User.Role.CONSUMER, user__is_staff=False, user__is_superuser=False,
+    )
+    form = ConsumerPasswordForm(consumer.user, request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        # A concurrent change of the consumer linkage must not reset a different login.
+        with transaction.atomic():
+            get_object_or_404(
+                Consumer.objects.select_for_update(), pk=pk, user_id=consumer.user_id,
+            )
+            form.user = get_object_or_404(
+                User.objects.select_for_update(), pk=consumer.user_id,
+                role=User.Role.CONSUMER, is_staff=False, is_superuser=False,
+            )
+            form.save()
+        messages.success(request, f"Пароль пользователя {consumer.user.username} изменён.")
+        return redirect("consumer_access_list")
+
+    return render(request, "employee/consumer_access_form.html", {
+        "title": "Задать новый пароль", "consumer": consumer, "form": form,
+    })
 
 
 @login_required

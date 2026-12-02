@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.urls import reverse
 
+from billing.models import Invoice
 from consumers.models import Consumer, Contract, SupplyObject
 from employee.forms import ContractForm, MeterForm
 
@@ -184,3 +185,90 @@ def test_staff_can_create_consumer_with_new_login_and_phone(client):
     assert consumer.user.username == "created_from_consumer_form"
     assert consumer.user.check_password("StrongConsumerPass123!")
     assert consumer.user.role == User.Role.CONSUMER
+
+
+def test_employee_creates_login_for_existing_account_and_consumer_sees_only_own_bill(client, consumers):
+    first, second = consumers
+    own_invoice, _ = [
+        Invoice.objects.create(
+            consumer=consumer, billing_period="2026-12", previous_reading=10,
+            current_reading=20, tariff_rate=Decimal(5), due_date=date(2026, 12, 10),
+        )
+        for consumer in consumers
+    ]
+    employee = User.objects.create_user(username="access_employee", role=User.Role.EMPLOYEE)
+    client.force_login(employee)
+    dashboard = client.get(reverse("employee_dashboard"))
+    assert reverse("consumer_access_list") in dashboard.content.decode()
+    url = reverse("consumer_access_create", args=[first.pk])
+    assert url in client.get(reverse("consumer_access_list")).content.decode()
+
+    password = "K7m4_River!602"
+    response = client.post(url, {
+        "username": "new_portal_login", "password1": password, "password2": password,
+        "role": User.Role.EMPLOYEE, "is_superuser": "on",
+    }, follow=True)
+    assert response.redirect_chain == [(reverse("consumer_access_list"), 302)]
+    html = response.content.decode()
+    assert "new_portal_login" in html
+    assert first.account_number in html
+    assert password not in html
+    first.refresh_from_db()
+    second.refresh_from_db()
+    assert first.user.is_consumer and not first.user.is_superuser
+    assert first.user.check_password(password)
+    assert second.user_id is None
+
+    client.logout()
+    assert client.login(username="new_portal_login", password=password)
+    response = client.get(reverse("consumer_dashboard"))
+    assert list(response.context["invoices"]) == [own_invoice]
+    assert client.post(reverse("consumer_access_create", args=[second.pk]), {}).status_code == 302
+    assert client.get(reverse("consumer_access_list")).status_code == 302
+
+
+def test_employee_rejects_duplicate_login_and_second_access_for_same_account(client, consumers):
+    first, second = consumers
+    first.user = User.objects.create_user(username="taken_portal_login")
+    first.save(update_fields=["user"])
+    employee = User.objects.create_user(username="duplicates_employee", role=User.Role.EMPLOYEE)
+    client.force_login(employee)
+    password = "K7m4_River!602"
+    response = client.post(reverse("consumer_access_create", args=[second.pk]), {
+        "username": "TAKEN_PORTAL_LOGIN", "password1": password, "password2": password,
+    })
+    assert "username" in response.context["form"].errors
+    response = client.post(reverse("consumer_access_create", args=[first.pk]), {
+        "username": "unwanted_portal_login", "password1": password, "password2": password,
+    })
+    assert response.status_code == 302
+    assert not User.objects.filter(username="unwanted_portal_login").exists()
+    second.refresh_from_db()
+    assert second.user_id is None
+
+
+def test_employee_can_reset_consumer_password_but_cannot_reset_employee_login(client, consumers):
+    first, second = consumers
+    employee = User.objects.create_user(
+        username="reset_employee", role=User.Role.EMPLOYEE, password="PreviousStaffPass!684",
+    )
+    first.user = User.objects.create_user(username="reset_portal", password="PreviousPortalPass!684")
+    first.save(update_fields=["user"])
+    second.user = employee
+    second.save(update_fields=["user"])
+    password = "G9p3_Autumn!721"
+    payload = {"new_password1": password, "new_password2": password}
+    client.force_login(first.user)
+    own_url = reverse("consumer_access_password", args=[first.pk])
+    assert client.post(own_url, payload).status_code == 302
+    first.user.refresh_from_db()
+    assert first.user.check_password("PreviousPortalPass!684")
+
+    client.force_login(employee)
+    assert client.post(reverse("consumer_access_password", args=[second.pk]), payload).status_code == 404
+    assert client.get(own_url).status_code == 200
+    response = client.post(own_url, payload, follow=True)
+    assert response.redirect_chain == [(reverse("consumer_access_list"), 302)]
+    assert password not in response.content.decode()
+    assert not client.login(username="reset_portal", password="PreviousPortalPass!684")
+    assert client.login(username="reset_portal", password=password)
