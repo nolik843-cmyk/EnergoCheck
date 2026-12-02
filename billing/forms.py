@@ -17,6 +17,13 @@ class InvoiceCreateForm(forms.ModelForm):
             "current_reading",
             "due_date",
         ]
+        labels = {
+            "consumer": "Потребитель",
+            "billing_period": "Расчётный период",
+            "previous_reading": "Предыдущее показание, кВт·ч",
+            "current_reading": "Текущее показание, кВт·ч",
+            "due_date": "Оплатить до",
+        }
         widgets = {
             "consumer": forms.Select(attrs={"class": "form-select"}),
             "billing_period": forms.TextInput(attrs={"class": "form-control"}),
@@ -38,6 +45,7 @@ class PaymentCreateForm(forms.ModelForm):
     class Meta:
         model = Payment
         fields = ["amount"]
+        labels = {"amount": "Сумма оплаты, ₽"}
         widgets = {
             "amount": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
         }
@@ -53,6 +61,13 @@ class TariffForm(forms.ModelForm):
     class Meta:
         model = Tariff
         fields = ["name", "price_per_kwh", "valid_from", "valid_to", "is_active"]
+        labels = {
+            "name": "Название тарифа",
+            "price_per_kwh": "Стоимость, ₽/кВт·ч",
+            "valid_from": "Действует с",
+            "valid_to": "Действует по",
+            "is_active": "Активен",
+        }
         widgets = {
             "name": forms.TextInput(attrs={"class": "form-control"}),
             "price_per_kwh": forms.NumberInput(attrs={"class": "form-control", "step": "0.0001"}),
