@@ -12,15 +12,45 @@
           <div>
             <h2 class="h5 mb-1">{{ reading.consumer.full_name }}</h2>
             <p class="text-muted mb-2">
-              {{ reading.reading_date }} · {{ reading.value }} кВт·ч
-              {% if reading.meter %} · Прибор {{ reading.meter.serial_number }}{% endif %}
+              {{ reading.reading_date }} · Прибор {{ reading.meter.serial_number|default:"не указан" }}
             </p>
+            <p class="mb-1">
+              <strong>OCR:</strong>
+              {{ reading.recognized_value|default:"не распознано" }} кВт·ч
+              {% if reading.recognition_confidence != None %}
+                · уверенность {{ reading.recognition_confidence }}
+              {% endif %}
+            </p>
+            {% if reading.review_comment %}
+              <p class="small text-muted mb-2">{{ reading.review_comment }}</p>
+            {% endif %}
           </div>
           <span class="badge text-bg-warning align-self-start">Ожидает проверки</span>
         </div>
+
+        {% if reading.photo %}
+          <div class="mb-3">
+            <a href="{{ reading.photo.url }}" target="_blank" rel="noopener">
+              <img src="{{ reading.photo.url }}" class="img-fluid rounded border" style="max-height: 360px;" alt="Фото счётчика">
+            </a>
+          </div>
+        {% endif %}
+
         <form method="post" action="{% url 'meter_reading_review_action' reading.id %}">
           {% csrf_token %}
-          <textarea name="comment" class="form-control mb-2" rows="2" placeholder="Комментарий"></textarea>
+          <div class="mb-2">
+            <label class="form-label">Исправленное показание, кВт·ч</label>
+            <input
+              type="number"
+              name="corrected_value"
+              class="form-control"
+              step="0.001"
+              min="0"
+              value="{{ reading.value|stringformat:'f' }}"
+            >
+            <div class="form-text">Если OCR ошибся, укажите цифры с фотографии и подтвердите.</div>
+          </div>
+          <textarea name="comment" class="form-control mb-2" rows="2" placeholder="Комментарий сотрудника"></textarea>
           <button name="action" value="approve" class="btn btn-success">Подтвердить</button>
           <button name="action" value="reject" class="btn btn-outline-danger">Отклонить</button>
         </form>
