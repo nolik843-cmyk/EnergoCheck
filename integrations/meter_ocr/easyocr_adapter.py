@@ -168,10 +168,10 @@ class EasyOCRMeterReadingRecognizer:
             "text_threshold": 0.45,
             "low_text": 0.25,
         }
-        results = []
-        results.extend(reader.readtext(gray, **common))
-        results.extend(reader.readtext(thresholded, **common))
-        return results
+        return [
+            reader.readtext(gray, **common),
+            reader.readtext(thresholded, **common),
+        ]
 
     def recognize(
         self,
@@ -212,7 +212,14 @@ class EasyOCRMeterReadingRecognizer:
         # дополнительная обработка не нужна.
         if candidates:
             first_best = max(candidates, key=lambda item: float(item["score"]))
-            if first_best["confidence"] >= Decimal("0.85"):
+            value_is_close_enough_for_fast_path = (
+                previous_value is None
+                or first_best["value"] <= previous_value * Decimal("1.50")
+            )
+            if (
+                first_best["confidence"] >= Decimal("0.85")
+                and value_is_close_enough_for_fast_path
+            ):
                 return RecognitionResult(
                     value=first_best["value"],
                     confidence=first_best["confidence"].quantize(Decimal("0.0001")),
@@ -226,14 +233,15 @@ class EasyOCRMeterReadingRecognizer:
         except Exception:
             display_results = []
 
-        candidates.extend(
-            _collect_candidates(
-                display_results,
-                previous_value=previous_value,
-                source_bonus=0.15,
-                combine_fragments=True,
+        for result_batch in display_results:
+            candidates.extend(
+                _collect_candidates(
+                    result_batch,
+                    previous_value=previous_value,
+                    source_bonus=0.15,
+                    combine_fragments=True,
+                )
             )
-        )
 
         if not candidates:
             diagnostic = (
