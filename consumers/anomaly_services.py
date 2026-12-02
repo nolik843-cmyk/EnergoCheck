@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from pathlib import Path
+
+from django.conf import settings
 from django.db.models import QuerySet
 from django.utils import timezone
 
@@ -41,8 +44,37 @@ def build_anomaly_features(readings: QuerySet[MeterReading]) -> list[list[float]
     return features
 
 
+def build_training_features(readings: QuerySet[MeterReading]) -> list[list[float]]:
+    features: list[list[float]] = []
+    meter_ids = list(
+        readings.filter(meter__isnull=False)
+        .values_list("meter_id", flat=True)
+        .distinct()
+    )
+    for meter_id in meter_ids:
+        features.extend(build_anomaly_features(readings.filter(meter_id=meter_id)))
+
+    consumer_ids_without_meter = list(
+        readings.filter(meter__isnull=True)
+        .values_list("consumer_id", flat=True)
+        .distinct()
+    )
+    for consumer_id in consumer_ids_without_meter:
+        features.extend(
+            build_anomaly_features(
+                readings.filter(meter__isnull=True, consumer_id=consumer_id)
+            )
+        )
+    return features
+
+
 def build_reading_features(reading: MeterReading) -> list[float]:
-    features = build_anomaly_features(reading.consumer.meter_readings.all())
+    readings = reading.consumer.meter_readings.all()
+    if reading.meter_id is not None:
+        readings = readings.filter(meter_id=reading.meter_id)
+    else:
+        readings = readings.filter(meter__isnull=True)
+    features = build_anomaly_features(readings)
     return features[-1] if features else []
 
 
@@ -51,15 +83,30 @@ def detect_reading_anomaly(
 ) -> ConsumptionAnomaly | None:
     features = build_reading_features(reading)
     prediction = detector.predict(features) if features else None
-    if prediction is None or prediction.is_anomaly is None or prediction.score is None:
+    if (
+        prediction is None
+        or prediction.is_anomaly is not True
+        or prediction.score is None
+    ):
         return None
-    return ConsumptionAnomaly.objects.create(
-        consumer=reading.consumer,
-        meter=reading.meter,
+    anomaly, _created = ConsumptionAnomaly.objects.update_or_create(
         reading=reading,
-        period=reading.reading_date,
-        anomaly_score=prediction.score,
-        description=prediction.explanation,
-        model_version=prediction.model_version or "unknown",
-        detected_at=timezone.now(),
+        defaults={
+            "consumer": reading.consumer,
+            "meter": reading.meter,
+            "period": reading.reading_date,
+            "anomaly_score": prediction.score,
+            "description": prediction.explanation,
+            "model_version": prediction.model_version or "unknown",
+            "detected_at": timezone.now(),
+        },
     )
+    return anomaly
+
+
+def detect_with_saved_model(reading: MeterReading) -> ConsumptionAnomaly | None:
+    model_path = Path(settings.ML_MODELS_DIR) / "consumption_anomaly.joblib"
+    if not model_path.exists():
+        return None
+    detector = ConsumptionAnomalyDetector(model_path=model_path)
+    return detect_reading_anomaly(reading=reading, detector=detector)
