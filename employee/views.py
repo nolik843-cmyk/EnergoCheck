@@ -23,7 +23,8 @@ from employee.forms import (
     PhotoReadingForm,
     SupplyObjectForm,
 )
-from integrations.meter_ocr.fake import FakeMeterReadingRecognizer
+from django.core.exceptions import ValidationError
+from integrations.meter_ocr.factory import get_meter_reading_recognizer
 
 
 def is_employee(user) -> bool:
@@ -67,14 +68,18 @@ def meter_reading_create_view(request: HttpRequest, consumer_id: int) -> HttpRes
     if request.method == "POST":
         form = MeterReadingForm(request.POST, meters=meters)
         if form.is_valid():
-            submit_manual_reading(
-                consumer=consumer,
-                reading_date=form.cleaned_data["reading_date"],
-                value=form.cleaned_data["value"],
-                meter=form.cleaned_data["meter"],
-                entered_by=request.user,
-            )
-            return redirect("consumer_detail", pk=consumer.pk)
+            try:
+                submit_manual_reading(
+                    consumer=consumer,
+                    reading_date=form.cleaned_data["reading_date"],
+                    value=form.cleaned_data["value"],
+                    meter=form.cleaned_data["meter"],
+                    entered_by=request.user,
+                )
+            except ValidationError as error:
+                form.add_error(None, error.message)
+            else:
+                return redirect("consumer_detail", pk=consumer.pk)
     else:
         form = MeterReadingForm(meters=meters)
 
@@ -119,14 +124,17 @@ def photo_reading_create_view(request: HttpRequest, consumer_id: int) -> HttpRes
     form = PhotoReadingForm(request.POST or None, request.FILES or None, meters=meters)
     result = None
     if request.method == "POST" and form.is_valid():
-        result = recognize_photo_reading(
-            consumer=consumer,
-            meter=form.cleaned_data["meter"],
-            reading_date=form.cleaned_data["reading_date"],
-            photo=form.cleaned_data["photo"],
-            recognizer=FakeMeterReadingRecognizer(None),
-            entered_by=request.user,
-        )
+        try:
+            result = recognize_photo_reading(
+                consumer=consumer,
+                meter=form.cleaned_data["meter"],
+                reading_date=form.cleaned_data["reading_date"],
+                photo=form.cleaned_data["photo"],
+                recognizer=get_meter_reading_recognizer(),
+                entered_by=request.user,
+            )
+        except ValidationError as error:
+            form.add_error(None, error.message)
     return render(
         request,
         "employee/photo_reading_create.html",
