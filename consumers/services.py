@@ -9,11 +9,13 @@ from pathlib import Path
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db.models import QuerySet
+from django.db import IntegrityError, transaction
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 
 from integrations.meter_ocr import MeterReadingRecognizer
+from integrations.meter_ocr.base import RecognitionResult
 from integrations.meter_ocr.uploads import recognize_upload
 
 from .models import Consumer, Contract, Meter, MeterReading, SupplyObject
@@ -67,6 +69,7 @@ def create_meter_reading(
     )
 
 
+@transaction.atomic
 def submit_manual_reading(
     *,
     consumer: Consumer,
@@ -78,6 +81,7 @@ def submit_manual_reading(
     if meter is not None and meter.supply_object.consumer_id != consumer.id:
         raise ValidationError("Выбранный прибор учета не принадлежит потребителю.")
 
+    Consumer.objects.select_for_update().get(pk=consumer.pk)
     readings = MeterReading.objects.filter(consumer=consumer, reading_date=reading_date)
     if meter is not None:
         readings = readings.filter(meter=meter)
@@ -122,6 +126,7 @@ def get_readings_pending_review() -> QuerySet[MeterReading]:
     )
 
 
+@transaction.atomic
 def review_meter_reading(
     *,
     reading: MeterReading,
@@ -130,6 +135,10 @@ def review_meter_reading(
     comment: str = "",
     corrected_value: Decimal | None = None,
 ) -> MeterReading:
+    Consumer.objects.select_for_update().get(pk=reading.consumer_id)
+    reading = MeterReading.objects.select_for_update().get(pk=reading.pk)
+    if reading.status != MeterReading.Status.PENDING_REVIEW:
+        raise ValidationError("Это показание уже рассмотрено.")
     update_fields = ["status", "review_comment", "confirmed_at"]
 
     if approved and corrected_value is not None:
@@ -151,6 +160,15 @@ def review_meter_reading(
 
         reading.value = corrected_value
         update_fields.append("value")
+
+    if approved and MeterReading.objects.filter(
+        consumer_id=reading.consumer_id,
+        meter_id=reading.meter_id,
+        reading_date=reading.reading_date,
+        value=reading.value,
+        status=MeterReading.Status.CONFIRMED,
+    ).exists():
+        raise ValidationError("Такое показание за эту дату уже подтверждено. Повторную запись можно отклонить.")
 
     reading.status = MeterReading.Status.CONFIRMED if approved else MeterReading.Status.REJECTED
     reading.review_comment = comment
@@ -191,31 +209,15 @@ def recognize_photo_reading(
         photo, recognizer=recognizer,
         previous_value=previous.value if previous is not None else meter.commissioning_reading,
     )
-    value = result.value or Decimal("0.000")
-    threshold = confidence_threshold or settings.METER_OCR_CONFIDENCE_THRESHOLD
-    status = (
-        MeterReading.Status.CONFIRMED
-        if result.value is not None and not result.requires_review
-        and result.confidence is not None and result.confidence >= threshold
-        else MeterReading.Status.PENDING_REVIEW
-    )
-    reading = MeterReading.objects.create(
+    return _save_ocr_reading(
         consumer=consumer,
         meter=meter,
         reading_date=reading_date,
-        value=value,
         source=MeterReading.Source.PHOTO,
-        status=status,
         photo=photo,
-        recognized_value=result.value,
-        recognition_confidence=result.confidence,
-        review_comment=result.diagnostic,
-        confirmed_at=timezone.now() if status == MeterReading.Status.CONFIRMED else None,
+        result=result,
+        confidence_threshold=confidence_threshold,
     )
-    if reading.status == MeterReading.Status.CONFIRMED:
-        from .anomaly_services import detect_with_saved_model
-        detect_with_saved_model(reading)
-    return reading
 
 
 def import_camera_photo(
@@ -259,6 +261,35 @@ def import_camera_photo(
     except (UnidentifiedImageError, OSError) as exc:
         raise ValidationError("Файл не является корректным изображением.") from exc
 
+    return _save_ocr_reading(
+        consumer=meter.supply_object.consumer, meter=meter, reading_date=reading_date,
+        source=MeterReading.Source.CAMERA, photo=upload, result=result,
+        confidence_threshold=confidence_threshold, checksum=checksum,
+    )
+
+
+@transaction.atomic
+def _save_ocr_reading(
+    *, consumer: Consumer, meter: Meter, reading_date: date, source: str, photo,
+    result: RecognitionResult, confidence_threshold: Decimal | None, checksum: str | None = None,
+) -> MeterReading:
+    Consumer.objects.select_for_update().get(pk=consumer.pk)
+    if checksum:
+        existing = MeterReading.objects.filter(photo_checksum=checksum).first()
+        if existing is not None:
+            return existing
+    if result.value is not None:
+        duplicate = MeterReading.objects.filter(
+            consumer=consumer, meter=meter, reading_date=reading_date, value=result.value,
+        ).filter(
+            Q(status=MeterReading.Status.CONFIRMED)
+            | Q(status=MeterReading.Status.PENDING_REVIEW, recognized_value__isnull=False)
+        ).order_by("-created_at", "-pk").first()
+        if duplicate is not None:
+            if source == MeterReading.Source.CAMERA:
+                return duplicate
+            raise ValidationError("Такое показание по этому прибору за эту дату уже передано.")
+
     threshold = confidence_threshold or settings.METER_OCR_CONFIDENCE_THRESHOLD
     status = (
         MeterReading.Status.CONFIRMED
@@ -266,21 +297,24 @@ def import_camera_photo(
         and result.confidence is not None and result.confidence >= threshold
         else MeterReading.Status.PENDING_REVIEW
     )
-    reading = MeterReading.objects.create(
-        consumer=meter.supply_object.consumer,
-        meter=meter,
-        reading_date=reading_date,
-        value=result.value or Decimal("0.000"),
-        source=MeterReading.Source.CAMERA,
-        status=status,
-        photo=upload,
-        photo_checksum=checksum,
-        photo_filename=image_path.name,
-        recognized_value=result.value,
-        recognition_confidence=result.confidence,
-        review_comment=result.diagnostic,
-        confirmed_at=timezone.now() if status == MeterReading.Status.CONFIRMED else None,
-    )
+    photo.seek(0)
+    try:
+        with transaction.atomic():
+            reading = MeterReading.objects.create(
+                consumer=consumer, meter=meter, reading_date=reading_date,
+                value=result.value if result.value is not None else Decimal(0),
+                source=source, status=status, photo=photo, photo_checksum=checksum,
+                photo_filename=photo.name if checksum else "",
+                recognized_value=result.value, recognition_confidence=result.confidence,
+                review_comment=result.diagnostic,
+                confirmed_at=timezone.now() if status == MeterReading.Status.CONFIRMED else None,
+            )
+    except IntegrityError:
+        if checksum:
+            existing = MeterReading.objects.filter(photo_checksum=checksum).first()
+            if existing is not None:
+                return existing
+        raise
     if reading.status == MeterReading.Status.CONFIRMED:
         from .anomaly_services import detect_with_saved_model
         detect_with_saved_model(reading)

@@ -40,6 +40,8 @@ def correct_anomalous_reading(
     history = MeterReading.objects.filter(
         consumer_id=reading.consumer_id, meter_id=reading.meter_id, status=MeterReading.Status.CONFIRMED,
     )
+    if history.filter(reading_date=reading.reading_date, value=value).exclude(pk=reading.pk).exists():
+        raise ValidationError("Такое показание за эту дату уже подтверждено.")
     earlier = readings_before(reading)
     previous = history.filter(earlier).order_by("-reading_date", "-created_at", "-pk").first()
     following = history.exclude(earlier).exclude(pk=reading.pk).order_by("reading_date", "created_at", "pk").first()

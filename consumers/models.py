@@ -163,6 +163,13 @@ class MeterReading(models.Model):
         verbose_name = "Показание"
         verbose_name_plural = "Показания"
         ordering = ["-reading_date"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["consumer", "meter", "reading_date", "value"],
+                condition=models.Q(meter__isnull=False, status="CONFIRMED"),
+                name="unique_confirmed_reading_for_meter",
+            ),
+        ]
 
     consumer = models.ForeignKey(
         Consumer,
