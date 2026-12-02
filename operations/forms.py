@@ -9,6 +9,12 @@ class NetworkObjectForm(forms.ModelForm):
     class Meta:
         model = NetworkObject
         fields = ["name", "address", "object_type", "status"]
+        labels = {
+            "name": "Название",
+            "address": "Адрес",
+            "object_type": "Тип объекта сети",
+            "status": "Статус",
+        }
         widgets = {
             "name": forms.TextInput(attrs={"class": "form-control"}),
             "address": forms.TextInput(attrs={"class": "form-control"}),
@@ -24,6 +30,15 @@ class RepairForm(forms.ModelForm):
             "network_object", "title", "description", "planned_start", "planned_end",
             "priority", "responsible",
         ]
+        labels = {
+            "network_object": "Объект сети",
+            "title": "Наименование работ",
+            "description": "Описание",
+            "planned_start": "Плановая дата начала",
+            "planned_end": "Плановая дата окончания",
+            "priority": "Приоритет",
+            "responsible": "Ответственный",
+        }
         widgets = {
             "network_object": forms.Select(attrs={"class": "form-select"}),
             "title": forms.TextInput(attrs={"class": "form-control"}),
@@ -67,6 +82,12 @@ class ConnectionReviewForm(forms.ModelForm):
     class Meta:
         model = ConnectionApplication
         fields = ["status", "estimated_cost", "technical_conditions", "decision_comment"]
+        labels = {
+            "status": "Статус",
+            "estimated_cost": "Предварительная стоимость, ₽",
+            "technical_conditions": "Технические условия",
+            "decision_comment": "Комментарий по решению",
+        }
         widgets = {
             "status": forms.Select(attrs={"class": "form-select"}),
             "estimated_cost": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
