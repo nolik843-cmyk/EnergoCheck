@@ -12,6 +12,7 @@ from .documents import build_invoice_pdf, build_reconciliation_pdf
 from .services import (
     create_invoice_for_consumer,
     generate_invoice,
+    get_invoice_balance,
     get_reconciliation_summary,
     register_demo_payment,
 )
@@ -75,7 +76,7 @@ def payment_create_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
                     "consumer_dashboard" if request.user.is_consumer else "billing_dashboard"
                 )
     else:
-        form = PaymentCreateForm(initial={"amount": invoice.total_amount})
+        form = PaymentCreateForm(initial={"amount": get_invoice_balance(invoice)})
 
     return render(
         request,
