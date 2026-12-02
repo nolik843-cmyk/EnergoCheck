@@ -19,16 +19,22 @@ def build_anomaly_features(readings: QuerySet[MeterReading]) -> list[list[float]
         .order_by("reading_date", "created_at")
         .only("reading_date", "value")
     )
+    if len(confirmed) < 2:
+        return []
+
     features: list[list[float]] = []
-    previous_value: Decimal | None = None
     history: list[Decimal] = []
-    for reading in confirmed:
-        consumption = (
-            reading.value - previous_value if previous_value is not None else reading.value
-        )
+    previous_reading = confirmed[0]
+    for reading in confirmed[1:]:
+        consumption = reading.value - previous_reading.value
         absolute_change = abs(consumption - history[-1]) if history else Decimal("0")
-        relative_change = absolute_change / history[-1] if history and history[-1] else Decimal("0")
-        rolling = history[-3:] + [consumption]
+        relative_change = (
+            absolute_change / abs(history[-1])
+            if history and history[-1] != Decimal("0")
+            else Decimal("0")
+        )
+        rolling = history[-2:] + [consumption]
+        days_in_period = max((reading.reading_date - previous_reading.reading_date).days, 1)
         features.append(
             [
                 float(consumption),
@@ -36,11 +42,11 @@ def build_anomaly_features(readings: QuerySet[MeterReading]) -> list[list[float]
                 float(relative_change),
                 float(sum(rolling, Decimal("0")) / len(rolling)),
                 float(reading.reading_date.month),
-                float(max(reading.reading_date.day, 1)),
+                float(days_in_period),
             ]
         )
-        previous_value = reading.value
         history.append(consumption)
+        previous_reading = reading
     return features
 
 
