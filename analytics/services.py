@@ -70,7 +70,7 @@ def get_payment_report(*, date_from: date, date_to: date) -> dict[str, Decimal]:
 
 def calculate_consumption_from_meters(*, date_from: date, date_to: date) -> Decimal:
     total = Decimal("0.000")
-    for meter in Meter.objects.filter(status=Meter.Status.ACTIVE):
+    for meter in Meter.objects.all():
         readings = meter.readings.filter(status="CONFIRMED").order_by("reading_date", "created_at")
         previous = readings.filter(reading_date__lte=date_from).last()
         current = readings.filter(reading_date__gt=date_from, reading_date__lte=date_to).last()
