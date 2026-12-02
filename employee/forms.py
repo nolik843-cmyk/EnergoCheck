@@ -20,6 +20,15 @@ class ConsumerCreateForm(forms.ModelForm):
             "tariff_rate",
             "is_active",
         ]
+        labels = {
+            "user": "Учётная запись потребителя",
+            "account_number": "Лицевой счёт",
+            "full_name": "ФИО",
+            "address": "Адрес",
+            "contract_number": "Номер договора",
+            "tariff_rate": "Тариф, ₽/кВт·ч",
+            "is_active": "Активен",
+        }
         widgets = {
             "user": forms.Select(attrs={"class": "form-select"}),
             "account_number": forms.TextInput(attrs={"class": "form-control"}),
@@ -63,9 +72,11 @@ class MeterReadingForm(forms.Form):
         widget=forms.Select(attrs={"class": "form-select"}),
     )
     reading_date = forms.DateField(
+        label="Дата показания",
         widget=forms.DateInput(attrs={"class": "form-control", "type": "date"})
     )
     value = forms.DecimalField(
+        label="Показание, кВт·ч",
         min_value=Decimal("0.00"),
         max_digits=12,
         decimal_places=3,
@@ -103,6 +114,14 @@ class SupplyObjectForm(forms.ModelForm):
     class Meta:
         model = SupplyObject
         fields = ["consumer", "address", "object_type", "area_m2", "residents_count", "status"]
+        labels = {
+            "consumer": "Потребитель",
+            "address": "Адрес",
+            "object_type": "Тип объекта",
+            "area_m2": "Площадь, м²",
+            "residents_count": "Количество проживающих",
+            "status": "Статус",
+        }
         widgets = {
             "consumer": forms.Select(attrs={"class": "form-select"}),
             "address": forms.TextInput(attrs={"class": "form-control"}),
@@ -117,6 +136,14 @@ class ContractForm(forms.ModelForm):
     class Meta:
         model = Contract
         fields = ["consumer", "supply_object", "number", "start_date", "end_date", "status"]
+        labels = {
+            "consumer": "Потребитель",
+            "supply_object": "Объект потребления",
+            "number": "Номер договора",
+            "start_date": "Дата начала",
+            "end_date": "Дата окончания",
+            "status": "Статус",
+        }
         widgets = {
             "consumer": forms.Select(attrs={"class": "form-select"}),
             "supply_object": forms.Select(attrs={"class": "form-select"}),
@@ -155,6 +182,17 @@ class MeterForm(forms.ModelForm):
             "phase_count",
             "status",
         ]
+        labels = {
+            "supply_object": "Объект потребления",
+            "serial_number": "Серийный номер",
+            "model_name": "Модель",
+            "meter_type": "Тип прибора",
+            "install_date": "Дата установки",
+            "commissioning_reading": "Начальное показание, кВт·ч",
+            "multiplier": "Коэффициент",
+            "phase_count": "Количество фаз",
+            "status": "Статус",
+        }
         widgets = {
             "supply_object": forms.Select(attrs={"class": "form-select"}),
             "serial_number": forms.TextInput(attrs={"class": "form-control"}),
