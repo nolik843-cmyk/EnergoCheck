@@ -37,6 +37,7 @@ def consumer_create_view(request: HttpRequest) -> HttpResponse:
         form = ConsumerCreateForm(request.POST)
         if form.is_valid():
             create_consumer(
+                user=form.cleaned_data.get("user"),
                 account_number=form.cleaned_data["account_number"],
                 full_name=form.cleaned_data["full_name"],
                 address=form.cleaned_data["address"],
