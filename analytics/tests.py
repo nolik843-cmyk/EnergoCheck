@@ -129,3 +129,16 @@ def test_consumption_csv_export(client, analytics_data):
     text = response.content.decode("utf-8-sig")
     assert "ANL-A" in text
     assert "80" in text
+
+
+@pytest.mark.django_db
+def test_energy_balance_includes_replaced_meter_history(analytics_data):
+    employee, consumer, meter, invoice = analytics_data
+    meter.status = Meter.Status.REPLACED
+    meter.save(update_fields=["status"])
+    balance = create_energy_balance(
+        date_from=date(2026, 10, 1),
+        date_to=date(2026, 10, 31),
+        supplied_kwh=Decimal("100.000"),
+    )
+    assert balance.consumed_kwh == Decimal("80.000")
