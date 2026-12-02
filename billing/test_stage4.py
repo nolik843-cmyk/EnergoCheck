@@ -3,10 +3,12 @@ from decimal import Decimal
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 
 from billing.models import Invoice, Payment, Tariff
 from billing.services import (
+    create_invoice_for_consumer,
     generate_invoice,
     get_invoice_balance,
     get_reconciliation_summary,
@@ -152,3 +154,34 @@ def test_other_consumer_cannot_open_invoice_pdf(client, billing_data):
     client.force_login(other)
     response = client.get(reverse("invoice_pdf", kwargs={"invoice_id": invoice.pk}))
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_manual_invoice_rejects_decreasing_reading(billing_data):
+    user, consumer, contract, meter, tariff = billing_data
+    with pytest.raises(ValidationError, match="меньше предыдущего"):
+        create_invoice_for_consumer(
+            consumer=consumer,
+            billing_period="2026-11",
+            previous_reading=Decimal("200.000"),
+            current_reading=Decimal("150.000"),
+            due_date=date(2026, 12, 15),
+        )
+
+
+@pytest.mark.django_db
+def test_generate_invoice_rejects_multiple_active_meters(billing_data):
+    user, consumer, contract, meter, tariff = billing_data
+    Meter.objects.create(
+        supply_object=contract.supply_object,
+        serial_number="BILL-M-SECOND",
+        install_date=date(2026, 1, 1),
+    )
+    with pytest.raises(ValidationError, match="несколько активных приборов"):
+        generate_invoice(
+            contract=contract,
+            period_start=date(2026, 10, 1),
+            period_end=date(2026, 10, 31),
+            due_date=date(2026, 11, 15),
+            tariff=tariff,
+        )
