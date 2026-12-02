@@ -142,3 +142,17 @@ def test_same_user_cannot_be_linked_to_two_consumers():
         "is_active": "on",
     })
     assert not form.is_valid()
+
+
+@pytest.mark.django_db
+def test_unknown_consumer_reading_page_returns_404(client):
+    employee = User.objects.create_user(
+        username="stage1_missing_consumer",
+        password="StrongPass123!",
+        role=User.Role.EMPLOYEE,
+    )
+    client.force_login(employee)
+    response = client.get(
+        reverse("meter_reading_create", kwargs={"consumer_id": 999999})
+    )
+    assert response.status_code == 404
