@@ -156,3 +156,31 @@ def test_unknown_consumer_reading_page_returns_404(client):
         reverse("meter_reading_create", kwargs={"consumer_id": 999999})
     )
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_staff_can_create_consumer_with_new_login_and_phone(client):
+    employee = User.objects.create_user(
+        username="stage1_new_account_employee",
+        password="StrongPass123!",
+        role=User.Role.EMPLOYEE,
+    )
+    client.force_login(employee)
+    response = client.post(reverse("consumer_create"), {
+        "user": "",
+        "new_username": "created_from_consumer_form",
+        "new_password": "StrongConsumerPass123!",
+        "account_number": "STAGE1-NEW-LOGIN",
+        "full_name": "Новый потребитель",
+        "address": "ул. Новая, 1",
+        "phone": "+7 927 123-45-67",
+        "contract_number": "STAGE1-NEW-C",
+        "tariff_rate": "6.20",
+        "is_active": "on",
+    })
+    assert response.status_code == 302
+    consumer = Consumer.objects.get(account_number="STAGE1-NEW-LOGIN")
+    assert consumer.phone == "+7 927 123-45-67"
+    assert consumer.user.username == "created_from_consumer_form"
+    assert consumer.user.check_password("StrongConsumerPass123!")
+    assert consumer.user.role == User.Role.CONSUMER
