@@ -98,3 +98,47 @@ def test_consumer_cannot_edit_staff_catalogues(client, consumers):
     first.save(update_fields=["user"])
     client.force_login(user)
     assert client.get(reverse("consumer_edit", kwargs={"pk": first.pk})).status_code == 302
+
+
+@pytest.mark.django_db
+def test_staff_can_link_consumer_account(client):
+    employee = User.objects.create_user(
+        username="stage1_link_employee", password="StrongPass123!", role=User.Role.EMPLOYEE
+    )
+    consumer_user = User.objects.create_user(
+        username="stage1_link_consumer", password="StrongPass123!", role=User.Role.CONSUMER
+    )
+    client.force_login(employee)
+    response = client.post(reverse("consumer_create"), {
+        "user": consumer_user.pk,
+        "account_number": "STAGE1-LINK",
+        "full_name": "Привязанный потребитель",
+        "address": "Адрес связи",
+        "contract_number": "STAGE1-LINK-C",
+        "tariff_rate": "5.00",
+        "is_active": "on",
+    })
+    assert response.status_code == 302
+    assert Consumer.objects.get(account_number="STAGE1-LINK").user == consumer_user
+
+
+@pytest.mark.django_db
+def test_same_user_cannot_be_linked_to_two_consumers():
+    consumer_user = User.objects.create_user(
+        username="stage1_unique_link", password="StrongPass123!", role=User.Role.CONSUMER
+    )
+    Consumer.objects.create(
+        user=consumer_user, account_number="STAGE1-ONE", full_name="Первый связанный",
+        address="Адрес", contract_number="STAGE1-ONE-C", tariff_rate=Decimal("5.00")
+    )
+    from employee.forms import ConsumerCreateForm
+    form = ConsumerCreateForm(data={
+        "user": consumer_user.pk,
+        "account_number": "STAGE1-TWO",
+        "full_name": "Второй связанный",
+        "address": "Адрес 2",
+        "contract_number": "STAGE1-TWO-C",
+        "tariff_rate": "5.00",
+        "is_active": "on",
+    })
+    assert not form.is_valid()
