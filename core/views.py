@@ -12,6 +12,8 @@ from consumers.models import Consumer
 from consumers.services import get_confirmed_readings, get_readings_pending_review
 from notifications.models import Notification
 
+from .employee_dashboard import CREATE_ACTIONS, SECTION_ACTIONS
+
 
 @login_required
 def home(request: HttpRequest) -> HttpResponse:
@@ -53,6 +55,9 @@ def employee_dashboard(request: HttpRequest) -> HttpResponse:
             "consumers": consumers,
             "unpaid_invoices": unpaid_invoices,
             "pending_readings_count": get_readings_pending_review().count(),
+            "action_groups": (("Создание", CREATE_ACTIONS), ("Разделы", SECTION_ACTIONS)),
+            "dashboard_actions": CREATE_ACTIONS + SECTION_ACTIONS,
+            "default_action": "meter_create",
         },
     )
 
