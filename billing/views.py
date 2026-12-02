@@ -2,12 +2,18 @@ from __future__ import annotations
 
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import InvoiceCreateForm, PaymentCreateForm, TariffForm
+from .forms import InvoiceCreateForm, InvoiceGenerationForm, PaymentCreateForm, ReconciliationForm, TariffForm
 from .models import Invoice
-from .services import create_invoice_for_consumer, register_demo_payment
+from .documents import build_invoice_pdf, build_reconciliation_pdf
+from .services import (
+    create_invoice_for_consumer,
+    generate_invoice,
+    get_reconciliation_summary,
+    register_demo_payment,
+)
 
 
 def is_employee(user) -> bool:
@@ -90,3 +96,57 @@ def tariff_create_view(request: HttpRequest) -> HttpResponse:
         form.save()
         return redirect("billing_dashboard")
     return render(request, "billing/tariff_create.html", {"form": form, "title": "Новый тариф"})
+
+
+@login_required
+@user_passes_test(is_employee)
+def invoice_generate_view(request: HttpRequest) -> HttpResponse:
+    form = InvoiceGenerationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            invoice = generate_invoice(
+                contract=form.cleaned_data["contract"],
+                period_start=form.cleaned_data["period_start"],
+                period_end=form.cleaned_data["period_end"],
+                due_date=form.cleaned_data["due_date"],
+                tariff=form.cleaned_data["tariff"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error.message)
+        else:
+            return redirect("invoice_pdf", invoice_id=invoice.pk)
+    return render(request, "billing/invoice_generate.html", {"form": form, "title": "Автоматическое начисление"})
+
+
+@login_required
+def invoice_pdf_view(request: HttpRequest, invoice_id: int) -> HttpResponse:
+    invoice = get_object_or_404(
+        Invoice.objects.select_related("consumer", "contract"),
+        pk=invoice_id,
+    )
+    if not can_pay_invoice(request.user, invoice):
+        raise Http404
+    return build_invoice_pdf(invoice)
+
+
+@login_required
+def reconciliation_pdf_view(request: HttpRequest, consumer_id: int) -> HttpResponse:
+    from consumers.models import Consumer
+
+    consumer = get_object_or_404(Consumer, pk=consumer_id)
+    if not request.user.is_employee and consumer.user_id != request.user.id:
+        raise Http404
+    form = ReconciliationForm(request.GET)
+    if not form.is_valid():
+        return HttpResponse("Некорректный период сверки.", status=400)
+    summary = get_reconciliation_summary(
+        consumer=consumer,
+        date_from=form.cleaned_data["date_from"],
+        date_to=form.cleaned_data["date_to"],
+    )
+    return build_reconciliation_pdf(
+        consumer=consumer,
+        date_from=form.cleaned_data["date_from"],
+        date_to=form.cleaned_data["date_to"],
+        summary=summary,
+    )
