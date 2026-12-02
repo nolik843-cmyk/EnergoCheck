@@ -69,6 +69,28 @@ def test_consumer_reaches_photo_upload_from_reading_form(client, consumer_with_m
     assert f'href="{manual}" class="btn btn-outline-secondary">Назад' in client.get(photo).content.decode()
 
 
+def test_employee_dashboard_links_to_pending_readings_queue(client, consumer_with_meter):
+    _, consumer, meter = consumer_with_meter
+    for status in (
+        MeterReading.Status.PENDING_REVIEW,
+        MeterReading.Status.PENDING_REVIEW,
+        MeterReading.Status.CONFIRMED,
+    ):
+        MeterReading.objects.create(
+            consumer=consumer, meter=meter, reading_date="2027-02-01", value=1478, status=status,
+        )
+    employee = User.objects.create_user(username="pending_readings_employee", role=User.Role.EMPLOYEE)
+    client.force_login(employee)
+
+    dashboard = client.get(reverse("employee_dashboard")).content.decode()
+    queue_url = reverse("meter_reading_review")
+    assert f'href="{queue_url}"' in dashboard
+    assert "Показания на проверке (2)" in dashboard
+    queue = client.get(queue_url)
+    assert queue.status_code == 200
+    assert len(queue.context["readings"]) == 2
+
+
 @pytest.mark.django_db
 def test_consumer_cannot_submit_reading_for_another_meter(client, consumer_with_meter):
     user, consumer, _ = consumer_with_meter

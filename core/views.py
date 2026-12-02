@@ -9,7 +9,7 @@ from django.shortcuts import redirect, render
 
 from billing.models import Invoice, Payment
 from consumers.models import Consumer
-from consumers.services import get_confirmed_readings
+from consumers.services import get_confirmed_readings, get_readings_pending_review
 from notifications.models import Notification
 
 
@@ -52,6 +52,7 @@ def employee_dashboard(request: HttpRequest) -> HttpResponse:
             "title": "Панель сотрудника",
             "consumers": consumers,
             "unpaid_invoices": unpaid_invoices,
+            "pending_readings_count": get_readings_pending_review().count(),
         },
     )
 
