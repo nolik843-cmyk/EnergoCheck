@@ -10,8 +10,11 @@
         <div class="card-body p-4">
           <h1 class="h3">{{ title }}</h1>
           <p>{{ consumer.full_name }} · Лицевой счёт {{ consumer.account_number }}</p>
-          {% if consumer.user_id %}
-            <p>Логин: <strong>{{ consumer.user.username }}</strong></p>
+          {% if current_login %}
+            <p>Текущий логин: <strong>{{ current_login }}</strong></p>
+          {% endif %}
+          {% if changing_password %}
+            <p class="text-body-secondary">Старый пароль хранится в виде хеша. Введите и подтвердите новый пароль.</p>
           {% endif %}
           <form method="post">
             {% csrf_token %}

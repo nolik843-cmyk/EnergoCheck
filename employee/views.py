@@ -37,6 +37,7 @@ from employee.forms import (
     AnomalyReadingCorrectionForm,
     ConsumerCreateForm,
     ConsumerAccessForm,
+    ConsumerLoginForm,
     ConsumerPasswordForm,
     ContractForm,
     MeterForm,
@@ -94,28 +95,43 @@ def consumer_access_create_view(request: HttpRequest, pk: int) -> HttpResponse:
 
 @login_required
 @user_passes_test(is_employee)
-def consumer_access_password_view(request: HttpRequest, pk: int) -> HttpResponse:
+def consumer_access_edit_view(request: HttpRequest, pk: int, *, edit_login: bool = False) -> HttpResponse:
     consumer = get_object_or_404(
         Consumer.objects.select_related("user"), pk=pk,
         user__role=User.Role.CONSUMER, user__is_staff=False, user__is_superuser=False,
     )
-    form = ConsumerPasswordForm(consumer.user, request.POST if request.method == "POST" else None)
+    data = request.POST if request.method == "POST" else None
+    title = "Изменить логин" if edit_login else "Задать новый пароль"
+    form = ConsumerLoginForm(data, instance=consumer.user) if edit_login else ConsumerPasswordForm(consumer.user, data)
+    current_login = consumer.user.username
     if request.method == "POST" and form.is_valid():
-        # A concurrent change of the consumer linkage must not reset a different login.
-        with transaction.atomic():
-            get_object_or_404(
-                Consumer.objects.select_for_update(), pk=pk, user_id=consumer.user_id,
-            )
-            form.user = get_object_or_404(
-                User.objects.select_for_update(), pk=consumer.user_id,
-                role=User.Role.CONSUMER, is_staff=False, is_superuser=False,
-            )
-            form.save()
-        messages.success(request, f"Пароль пользователя {consumer.user.username} изменён.")
-        return redirect("consumer_access_list")
+        try:
+            with transaction.atomic():
+                get_object_or_404(
+                    Consumer.objects.select_for_update(), pk=pk, user_id=consumer.user_id,
+                )
+                user = get_object_or_404(
+                    User.objects.select_for_update(), pk=consumer.user_id,
+                    role=User.Role.CONSUMER, is_staff=False, is_superuser=False,
+                )
+                if edit_login:
+                    user.username = form.cleaned_data["username"]
+                    user.save(update_fields=["username"])
+                else:
+                    form.user = user
+                    form.save()
+        except IntegrityError:
+            if not edit_login or not User.objects.filter(username=form.cleaned_data["username"]).exists():
+                raise
+            form.add_error("username", "Этот логин уже занят.")
+        else:
+            message = f"Новый логин: {user.username}." if edit_login else f"Пароль пользователя {user.username} изменён."
+            messages.success(request, message)
+            return redirect("consumer_access_list")
 
     return render(request, "employee/consumer_access_form.html", {
-        "title": "Задать новый пароль", "consumer": consumer, "form": form,
+        "title": title, "consumer": consumer, "form": form, "current_login": current_login,
+        "changing_password": not edit_login,
     })
 
 

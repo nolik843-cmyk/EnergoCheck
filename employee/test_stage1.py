@@ -266,9 +266,45 @@ def test_employee_can_reset_consumer_password_but_cannot_reset_employee_login(cl
 
     client.force_login(employee)
     assert client.post(reverse("consumer_access_password", args=[second.pk]), payload).status_code == 404
-    assert client.get(own_url).status_code == 200
+    page = client.get(own_url)
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert "reset_portal" in html
+    assert "PreviousPortalPass!684" not in html
+    assert first.user.password not in html
     response = client.post(own_url, payload, follow=True)
     assert response.redirect_chain == [(reverse("consumer_access_list"), 302)]
     assert password not in response.content.decode()
     assert not client.login(username="reset_portal", password="PreviousPortalPass!684")
     assert client.login(username="reset_portal", password=password)
+
+
+def test_employee_renames_consumer_login_without_changing_password_or_account(client, consumers):
+    first, second = consumers
+    password = "G9p3_Autumn!721"
+    first.user = User.objects.create_user(username="old_portal_login", password=password)
+    first.save(update_fields=["user"])
+    second.user = User.objects.create_user(username="taken_portal_login")
+    second.save(update_fields=["user"])
+    employee = User.objects.create_user(username="rename_employee", role=User.Role.EMPLOYEE)
+    user_id = first.user_id
+    url = reverse("consumer_access_login", args=[first.pk])
+    client.force_login(first.user)
+    assert client.post(url, {"username": "blocked_rename"}).status_code == 302
+    client.force_login(employee)
+    assert url in client.get(reverse("consumer_access_list")).content.decode()
+    assert "old_portal_login" in client.get(url).content.decode()
+
+    duplicate = client.post(url, {"username": "TAKEN_PORTAL_LOGIN"})
+    assert "username" in duplicate.context["form"].errors
+    response = client.post(url, {"username": "renamed_portal_login"}, follow=True)
+    assert response.redirect_chain == [(reverse("consumer_access_list"), 302)]
+    assert "renamed_portal_login" in response.content.decode()
+
+    first.refresh_from_db()
+    assert first.user_id == user_id
+    assert first.user.username == "renamed_portal_login"
+    client.logout()
+    assert not client.login(username="old_portal_login", password=password)
+    assert client.login(username="renamed_portal_login", password=password)
+    assert client.get(reverse("consumer_dashboard")).context["consumer"] == first
