@@ -149,7 +149,20 @@ def recognize_photo_reading(
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=True) as temporary_file:
         temporary_file.write(photo.read())
         temporary_file.flush()
-        result = recognizer.recognize(Path(temporary_file.name))
+        previous = (
+            MeterReading.objects.filter(
+                consumer=consumer,
+                meter=meter,
+                status=MeterReading.Status.CONFIRMED,
+                reading_date__lte=reading_date,
+            )
+            .order_by("-reading_date", "-created_at")
+            .first()
+        )
+        result = recognizer.recognize(
+            Path(temporary_file.name),
+            previous_value=previous.value if previous is not None else meter.commissioning_reading,
+        )
     photo.seek(0)
     value = result.value or Decimal("0.000")
     status = (
@@ -198,7 +211,18 @@ def import_camera_photo(
     with tempfile.NamedTemporaryFile(suffix=image_path.suffix, delete=True) as temporary_file:
         temporary_file.write(content)
         temporary_file.flush()
-        result = recognizer.recognize(Path(temporary_file.name))
+        previous = (
+            meter.readings.filter(
+                status=MeterReading.Status.CONFIRMED,
+                reading_date__lte=reading_date,
+            )
+            .order_by("-reading_date", "-created_at")
+            .first()
+        )
+        result = recognizer.recognize(
+            Path(temporary_file.name),
+            previous_value=previous.value if previous is not None else meter.commissioning_reading,
+        )
 
     try:
         image = Image.open(upload)
