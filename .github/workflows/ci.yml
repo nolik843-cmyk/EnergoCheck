@@ -45,6 +45,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install -r requirements-dev.txt
+      - name: Docker Compose configuration
+        run: docker compose config
       - name: Django system check
         run: python manage.py check
       - name: Check migrations
