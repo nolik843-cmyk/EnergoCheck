@@ -73,3 +73,10 @@ class ConnectionReviewForm(forms.ModelForm):
             "technical_conditions": forms.Textarea(attrs={"class": "form-control", "rows": 4}),
             "decision_comment": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
         }
+
+
+    def clean_estimated_cost(self):
+        value = self.cleaned_data["estimated_cost"]
+        if value < Decimal("0.00"):
+            raise forms.ValidationError("Стоимость не может быть отрицательной.")
+        return value
