@@ -1,14 +1,18 @@
 from decimal import Decimal
 
 from django import forms
+from django.contrib.auth import get_user_model
 
 from consumers.models import Consumer, Contract, Meter, SupplyObject
+
+User = get_user_model()
 
 
 class ConsumerCreateForm(forms.ModelForm):
     class Meta:
         model = Consumer
         fields = [
+            "user",
             "account_number",
             "full_name",
             "address",
@@ -17,6 +21,7 @@ class ConsumerCreateForm(forms.ModelForm):
             "is_active",
         ]
         widgets = {
+            "user": forms.Select(attrs={"class": "form-select"}),
             "account_number": forms.TextInput(attrs={"class": "form-control"}),
             "full_name": forms.TextInput(attrs={"class": "form-control"}),
             "address": forms.TextInput(attrs={"class": "form-control"}),
@@ -24,6 +29,24 @@ class ConsumerCreateForm(forms.ModelForm):
             "tariff_rate": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
             "is_active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        assigned_ids = Consumer.objects.exclude(user__isnull=True).values_list("user_id", flat=True)
+        users = User.objects.filter(role=User.Role.CONSUMER)
+        if self.instance and self.instance.pk and self.instance.user_id:
+            users = users.exclude(pk__in=assigned_ids).union(User.objects.filter(pk=self.instance.user_id))
+        else:
+            users = users.exclude(pk__in=assigned_ids)
+        self.fields["user"].queryset = users.order_by("username")
+        self.fields["user"].required = False
+        self.fields["user"].label = "Учётная запись потребителя"
+
+    def clean_user(self):
+        user = self.cleaned_data.get("user")
+        if user is not None and not user.is_consumer:
+            raise forms.ValidationError("К потребителю можно привязать только учётную запись с ролью потребителя.")
+        return user
 
     def clean_tariff_rate(self):
         value = self.cleaned_data["tariff_rate"]
