@@ -64,7 +64,6 @@ def populate_demo_data() -> None:
         username = (
             "consumer_demo"
             if data["account_number"] == "A-1001"
-            and User.objects.filter(username="consumer_demo").exists()
             else f"consumer_{data['account_number'].lower().replace('-', '_')}"
         )
         consumer_user = get_or_create_demo_user(
@@ -186,9 +185,16 @@ def get_or_create_demo_user(*, username: str, role: str, password: str | None) -
         user.role = role
         user.save(update_fields=["password", "role"])
         print(f"Generated password for {username}: {generated_password}")
-    elif user.role != role:
-        user.role = role
-        user.save(update_fields=["role"])
+    else:
+        update_fields = []
+        if user.role != role:
+            user.role = role
+            update_fields.append("role")
+        if password:
+            user.set_password(password)
+            update_fields.append("password")
+        if update_fields:
+            user.save(update_fields=update_fields)
     return user
 
 
