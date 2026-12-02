@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from django import forms
 
+from consumers.models import Contract
+
 from .models import Invoice, Payment, Tariff
 
 
@@ -66,3 +68,59 @@ class TariffForm(forms.ModelForm):
         if valid_from and valid_to and valid_to < valid_from:
             raise forms.ValidationError("Дата окончания тарифа не может быть раньше даты начала.")
         return cleaned_data
+
+
+class InvoiceGenerationForm(forms.Form):
+    contract = forms.ModelChoiceField(
+        queryset=Contract.objects.filter(status=Contract.Status.ACTIVE).select_related("consumer", "supply_object"),
+        label="Договор",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    period_start = forms.DateField(
+        label="Начало периода",
+        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+    )
+    period_end = forms.DateField(
+        label="Конец периода",
+        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+    )
+    due_date = forms.DateField(
+        label="Оплатить до",
+        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+    )
+    tariff = forms.ModelChoiceField(
+        queryset=Tariff.objects.filter(is_active=True),
+        required=False,
+        label="Тариф (если не выбран — определяется автоматически)",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        start = cleaned.get("period_start")
+        end = cleaned.get("period_end")
+        due = cleaned.get("due_date")
+        if start and end and end < start:
+            raise forms.ValidationError("Конец периода не может быть раньше начала.")
+        if end and due and due < end:
+            raise forms.ValidationError("Срок оплаты не может быть раньше конца периода.")
+        return cleaned
+
+
+class ReconciliationForm(forms.Form):
+    date_from = forms.DateField(
+        label="С",
+        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+    )
+    date_to = forms.DateField(
+        label="По",
+        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        date_from = cleaned.get("date_from")
+        date_to = cleaned.get("date_to")
+        if date_from and date_to and date_to < date_from:
+            raise forms.ValidationError("Конечная дата не может быть раньше начальной.")
+        return cleaned
