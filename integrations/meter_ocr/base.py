@@ -13,6 +13,7 @@ class RecognitionResult:
     raw_text: str
     backend: str
     diagnostic: str = ""
+    requires_review: bool = False
 
 
 class MeterReadingRecognizer(Protocol):

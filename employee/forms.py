@@ -45,6 +45,26 @@ class ConsumerLoginForm(forms.ModelForm):
         return username
 
 
+class OCRCheckForm(forms.Form):
+    meter = forms.ModelChoiceField(
+        label="Прибор для сравнения",
+        queryset=Meter.objects.select_related("supply_object__consumer").order_by("serial_number"),
+        required=False,
+        empty_label="Без предыдущего показания",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    photo = forms.ImageField(
+        label="Фотография счётчика",
+        widget=forms.ClearableFileInput(attrs={"class": "form-control", "accept": "image/*"}),
+    )
+
+    def clean_photo(self):
+        photo = self.cleaned_data["photo"]
+        if photo.size > 10 * 1024 * 1024:
+            raise ValidationError("Выберите фотографию размером до 10 МБ.")
+        return photo
+
+
 class AnomalyReadingCorrectionForm(forms.Form):
     expected = forms.DecimalField(max_digits=12, decimal_places=3, localize=True)
     value = forms.DecimalField(max_digits=12, decimal_places=3, min_value=Decimal(0), localize=True)

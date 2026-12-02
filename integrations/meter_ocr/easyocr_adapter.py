@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal, InvalidOperation
+from itertools import pairwise
 from pathlib import Path
 
 from .base import RecognitionResult
+from .lcd import find_lcd, read_segments
 
 
 def _box_area(box) -> float:
@@ -16,11 +18,12 @@ def _box_area(box) -> float:
         return 0.0
 
 
-def _box_left(box) -> float:
-    try:
-        return min(float(point[0]) for point in box)
-    except (TypeError, ValueError, IndexError):
-        return 0.0
+def _are_adjacent_fragments(first, second) -> bool:
+    left, top, right, bottom = first
+    next_left, next_top, _, next_bottom = second
+    height = max(bottom - top, next_bottom - next_top)
+    overlap = min(bottom, next_bottom) - max(top, next_top)
+    return overlap >= height * 0.6 and -height * 0.15 <= next_left - right <= height * 0.6
 
 
 def _normalize_numeric_text(text: str) -> tuple[str, Decimal] | None:
@@ -90,24 +93,27 @@ def _collect_candidates(
         )
 
     if combine_fragments and len(results) >= 2:
-        ordered = sorted(results, key=lambda item: _box_left(item[0]))
-        fragments: list[str] = []
-        confidences: list[float] = []
-        for _box, text, confidence in ordered:
-            digits = re.sub(r"[^0-9]", "", text)
-            if not digits:
+        fragments = []
+        for box, text, confidence in results:
+            if not text.strip().isascii() or not text.strip().isdigit():
                 continue
-            fragments.append(digits)
             try:
-                confidences.append(max(0.0, min(1.0, float(confidence))))
-            except (TypeError, ValueError):
-                confidences.append(0.0)
+                xs, ys = zip(*box, strict=True)
+                bounds = float(min(xs)), float(min(ys)), float(max(xs)), float(max(ys))
+                fragments.append((bounds, text.strip(), max(0.0, min(1.0, float(confidence)))))
+            except (TypeError, ValueError, IndexError):
+                continue
+        fragments.sort(key=lambda fragment: fragment[0][0])
+        if len(fragments) < 2 or not all(
+            _are_adjacent_fragments(left[0], right[0]) for left, right in pairwise(fragments)
+        ):
+            return candidates
 
-        combined_text = "".join(fragments)
+        combined_text = "".join(text for _, text, _ in fragments)
         if 4 <= len(combined_text) <= 8:
             value = Decimal(int(combined_text))
             if previous_value is None or value >= previous_value:
-                confidence_value = sum(confidences) / len(confidences) if confidences else 0.0
+                confidence_value = sum(confidence for _, _, confidence in fragments) / len(fragments)
                 candidates.append(
                     {
                         "score": confidence_value * 0.55 + 0.25 + 0.15 + source_bonus,
@@ -142,10 +148,15 @@ class EasyOCRMeterReadingRecognizer:
 
         height, width = image.shape[:2]
         x1, x2 = int(width * 0.12), int(width * 0.88)
-        y1, y2 = int(height * 0.12), int(height * 0.46)
+        y1, y2 = int(height * 0.12), int(height * 0.70)
         crop = image[y1:y2, x1:x2]
         if crop.size == 0:
             return []
+
+        return self._read_crop(crop)
+
+    def _read_crop(self, crop):
+        import cv2
 
         gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
         gray = cv2.resize(gray, None, fx=2.5, fy=2.5, interpolation=cv2.INTER_CUBIC)
@@ -173,6 +184,63 @@ class EasyOCRMeterReadingRecognizer:
             reader.readtext(thresholded, **common),
         ]
 
+    def _recognize_lcd(self, image_path: Path, previous_value: Decimal | None) -> RecognitionResult | None:
+        import cv2
+
+        image = cv2.imread(str(image_path))
+        if image is None:
+            return None
+        display = find_lcd(image)
+        if display is None:
+            return None
+
+        segments = read_segments(display)
+        try:
+            batches = self._read_crop(display)
+        except Exception:
+            batches = []
+        batch_winners = []
+        for batch in batches:
+            candidates = _collect_candidates(batch, previous_value=previous_value, combine_fragments=True)
+            if candidates:
+                batch_winners.append(max(candidates, key=lambda candidate: candidate["score"]))
+        best = max(batch_winners, key=lambda candidate: candidate["score"], default=None)
+        strong_values = {
+            entry["value"] for entry in batch_winners if entry["confidence"] >= Decimal("0.70")
+        }
+
+        if segments is not None:
+            value = Decimal(segments)
+            if previous_value is not None and value < previous_value:
+                return RecognitionResult(
+                    None, Decimal(0), segments, "easyocr",
+                    "Число на дисплее меньше предыдущего показания. Нужна проверка.", True,
+                )
+            matching_confidences = [
+                entry["confidence"] for entry in batch_winners
+                if entry["value"] == value and entry["raw_text"].strip().isascii()
+                and entry["raw_text"].strip().isdigit()
+            ]
+            agrees = bool(matching_confidences) and strong_values <= {value}
+            confidence = max(matching_confidences, default=Decimal(0))
+            return RecognitionResult(
+                value, confidence.quantize(Decimal("0.0001")), segments, "easyocr",
+                "EasyOCR и проверка сегментов дали одинаковое показание." if agrees else
+                "Показание предложено по сегментам дисплея. EasyOCR его не подтвердил.",
+                not agrees,
+            )
+        if best is not None:
+            conflict = len(strong_values) > 1
+            return RecognitionResult(
+                best["value"], best["confidence"].quantize(Decimal("0.0001")), best["raw_text"], "easyocr",
+                "Варианты обработки дисплея дали разные результаты." if conflict else
+                "Показание распознано на найденном дисплее.",
+                conflict,
+            )
+        return RecognitionResult(
+            None, Decimal(0), "", "easyocr", "Дисплей найден, но прочитать цифры не удалось.", True,
+        )
+
     def recognize(
         self,
         image_path: Path,
@@ -186,6 +254,10 @@ class EasyOCRMeterReadingRecognizer:
                 backend="easyocr",
                 diagnostic="Файл изображения не найден.",
             )
+
+        lcd_result = self._recognize_lcd(image_path, previous_value)
+        if lcd_result is not None:
+            return lcd_result
 
         try:
             full_results = self._get_reader().readtext(
@@ -233,15 +305,19 @@ class EasyOCRMeterReadingRecognizer:
         except Exception:
             display_results = []
 
+        display_candidates = []
+        display_winners = []
         for result_batch in display_results:
-            candidates.extend(
-                _collect_candidates(
-                    result_batch,
-                    previous_value=previous_value,
-                    source_bonus=0.15,
-                    combine_fragments=True,
-                )
+            batch = _collect_candidates(
+                result_batch,
+                previous_value=previous_value,
+                source_bonus=0.15,
+                combine_fragments=True,
             )
+            if batch:
+                display_candidates.extend(batch)
+                display_winners.append(max(batch, key=lambda item: item["score"]))
+        candidates.extend(display_candidates)
 
         if not candidates:
             diagnostic = (
@@ -259,14 +335,16 @@ class EasyOCRMeterReadingRecognizer:
             )
 
         best = max(candidates, key=lambda item: float(item["score"]))
+        conflict = any(
+            candidate["confidence"] >= Decimal("0.70") and candidate["value"] != best["value"]
+            for candidate in display_winners
+        )
+        source = "по области дисплея" if best in display_candidates else "по полному изображению"
         return RecognitionResult(
             value=best["value"],
             confidence=best["confidence"].quantize(Decimal("0.0001")),
             raw_text=str(best["raw_text"]),
             backend="easyocr",
-            diagnostic=(
-                "Показание выбрано по дисплею с учётом предыдущего подтверждённого значения."
-                if previous_value is not None
-                else "Показание выбрано по области дисплея."
-            ),
+            diagnostic="Варианты обработки дали разные результаты." if conflict else f"Показание выбрано {source}.",
+            requires_review=conflict,
         )

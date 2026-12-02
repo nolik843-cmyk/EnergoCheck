@@ -17,6 +17,7 @@ from .views import (
     meter_reading_create_view,
     meter_reading_review_action_view,
     meter_reading_review_view,
+    ocr_check_view,
     photo_reading_create_view,
     supply_object_create_view,
 )
@@ -35,6 +36,7 @@ urlpatterns = [
     path("contracts/create/", contract_create_view, name="contract_create"),
     path("meters/create/", meter_create_view, name="meter_create"),
     path("readings/review/", meter_reading_review_view, name="meter_reading_review"),
+    path("readings/ocr-check/", ocr_check_view, name="ocr_check"),
     path("anomalies/", anomaly_list_view, name="anomaly_list"),
     path("anomalies/<int:anomaly_id>/correct-reading/", anomaly_correct_reading_view, name="anomaly_correct_reading"),
     path("anomalies/<int:anomaly_id>/review/", anomaly_review_action_view, name="anomaly_review_action"),

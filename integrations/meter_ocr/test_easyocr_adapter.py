@@ -1,5 +1,7 @@
 from decimal import Decimal
-from pathlib import Path
+
+import cv2
+import numpy as np
 
 from integrations.meter_ocr.easyocr_adapter import (
     EasyOCRMeterReadingRecognizer,
@@ -113,3 +115,44 @@ def test_large_metadata_number_does_not_block_display_fallback(tmp_path, monkeyp
     result = recognizer.recognize(image, previous_value=Decimal("1126"))
 
     assert result.value == Decimal("1390")
+
+
+def test_ocr_does_not_join_numbers_across_rows_or_wide_gaps():
+    for next_box in (box(55, 55, 140, 85), box(125, 0, 210, 30)):
+        candidates = _collect_candidates(
+            [(box(0, 0, 50, 30), "01", 0.88), (next_box, "432", 0.91)],
+            previous_value=Decimal(1390), combine_fragments=True,
+        )
+        assert candidates == []
+
+
+def test_green_lcd_segments_recover_reading_from_wrong_easyocr_guess(tmp_path):
+    photo = np.full((420, 760, 3), 195, dtype=np.uint8)
+    cv2.rectangle(photo, (80, 135), (680, 315), (120, 173, 120), -1)
+    segments = [
+        ((10, 4), (52, 4)), ((4, 12), (4, 57)), ((58, 12), (58, 57)),
+        ((10, 65), (52, 65)), ((4, 73), (4, 117)), ((58, 73), (58, 117)),
+        ((10, 125), (52, 125)),
+    ]
+    for index, pattern in enumerate(("1110111", "0010010", "0111010", "1011011", "1011101")):
+        x, y = 116 + 100 * index, 158
+        for enabled, ((x1, y1), (x2, y2)) in zip(pattern, segments, strict=True):
+            if enabled == "1":
+                cv2.line(photo, (x + x1, y + y1), (x + x2, y + y2), (25, 30, 25), 9)
+    rotated = cv2.getRotationMatrix2D((380, 210), 8, 1)
+    photo = cv2.warpAffine(photo, rotated, (760, 420), borderValue=(195, 195, 195))
+    path = tmp_path / "lcd.png"
+    assert cv2.imwrite(str(path), photo)
+
+    recognizer = EasyOCRMeterReadingRecognizer()
+    recognizer._reader = StubReader([(box(0, 0, 140, 35), "6611", 0.3963)])
+    result = recognizer.recognize(path, previous_value=Decimal(1390))
+    assert result.value == Decimal(1432)
+    assert result.raw_text == "01432"
+    assert result.requires_review
+
+    recognizer._reader = StubReader([(box(0, 0, 140, 35), "01432", 0.88)])
+    result = recognizer.recognize(path, previous_value=Decimal(1390))
+    assert result.value == Decimal(1432)
+    assert result.confidence == Decimal("0.8800")
+    assert not result.requires_review

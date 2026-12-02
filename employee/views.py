@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from base64 import b64encode
 from decimal import Decimal, InvalidOperation
+from io import BytesIO
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required, user_passes_test
@@ -12,6 +15,7 @@ from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
+from PIL import Image, ImageOps
 
 from consumers.models import (
     Consumer,
@@ -42,11 +46,13 @@ from employee.forms import (
     ContractForm,
     MeterForm,
     MeterReadingForm,
+    OCRCheckForm,
     PhotoReadingForm,
     SupplyObjectForm,
 )
 from employee.reading_corrections import correct_anomalous_reading
 from integrations.meter_ocr.factory import get_meter_reading_recognizer
+from integrations.meter_ocr.uploads import recognize_upload
 
 User = get_user_model()
 
@@ -206,6 +212,45 @@ def meter_reading_review_view(request: HttpRequest) -> HttpResponse:
         "employee/meter_reading_review.html",
         {"readings": readings, "title": "Проверка показаний"},
     )
+
+
+@login_required
+@user_passes_test(is_employee)
+def ocr_check_view(request: HttpRequest) -> HttpResponse:
+    form = OCRCheckForm(request.POST, request.FILES) if request.method == "POST" else OCRCheckForm()
+    context = {"form": form}
+    if request.method == "POST" and form.is_valid():
+        meter = form.cleaned_data["meter"]
+        previous_value = None
+        if meter is not None:
+            previous = meter.readings.filter(status=MeterReading.Status.CONFIRMED).order_by(
+                "-reading_date", "-created_at", "-pk",
+            ).first()
+            previous_value = previous.value if previous is not None else meter.commissioning_reading
+        photo = form.cleaned_data["photo"]
+        try:
+            result = recognize_upload(
+                photo, recognizer=get_meter_reading_recognizer(), previous_value=previous_value,
+            )
+            with Image.open(photo) as image:
+                preview = ImageOps.exif_transpose(image).convert("RGB")
+                preview.thumbnail((960, 720))
+                output = BytesIO()
+                preview.save(output, format="JPEG")
+        except (ValidationError, OSError):
+            form.add_error("photo", "Не удалось прочитать изображение.")
+        else:
+            threshold = settings.METER_OCR_CONFIDENCE_THRESHOLD
+            context.update(
+                result=result,
+                meter=meter,
+                previous_value=previous_value,
+                confidence_percent=result.confidence * 100,
+                threshold_percent=threshold * 100,
+                automatic=result.value is not None and not result.requires_review and result.confidence >= threshold,
+                preview=b64encode(output.getvalue()).decode("ascii"),
+            )
+    return render(request, "employee/ocr_check.html", context)
 
 
 @login_required

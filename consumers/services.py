@@ -14,6 +14,7 @@ from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 
 from integrations.meter_ocr import MeterReadingRecognizer
+from integrations.meter_ocr.uploads import recognize_upload
 
 from .models import Consumer, Contract, Meter, MeterReading, SupplyObject
 
@@ -176,37 +177,25 @@ def recognize_photo_reading(
     if meter.supply_object.consumer_id != consumer.id:
         raise ValidationError("Выбранный прибор учета не принадлежит потребителю.")
 
-    try:
-        image = Image.open(photo)
-        image.verify()
-    except (UnidentifiedImageError, OSError) as exc:
-        raise ValidationError("Файл не является корректным изображением.") from exc
-
-    photo.seek(0)
-    suffix = Path(getattr(photo, "name", "")).suffix or ".jpg"
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=True) as temporary_file:
-        temporary_file.write(photo.read())
-        temporary_file.flush()
-        previous = (
-            MeterReading.objects.filter(
-                consumer=consumer,
-                meter=meter,
-                status=MeterReading.Status.CONFIRMED,
-                reading_date__lte=reading_date,
-            )
-            .order_by("-reading_date", "-created_at")
-            .first()
+    previous = (
+        MeterReading.objects.filter(
+            consumer=consumer,
+            meter=meter,
+            status=MeterReading.Status.CONFIRMED,
+            reading_date__lte=reading_date,
         )
-        result = recognizer.recognize(
-            Path(temporary_file.name),
-            previous_value=previous.value if previous is not None else meter.commissioning_reading,
-        )
-    photo.seek(0)
+        .order_by("-reading_date", "-created_at", "-pk")
+        .first()
+    )
+    result = recognize_upload(
+        photo, recognizer=recognizer,
+        previous_value=previous.value if previous is not None else meter.commissioning_reading,
+    )
     value = result.value or Decimal("0.000")
     threshold = confidence_threshold or settings.METER_OCR_CONFIDENCE_THRESHOLD
     status = (
         MeterReading.Status.CONFIRMED
-        if result.value is not None and result.confidence >= threshold
+        if result.value is not None and not result.requires_review and result.confidence >= threshold
         else MeterReading.Status.PENDING_REVIEW
     )
     reading = MeterReading.objects.create(
@@ -272,7 +261,7 @@ def import_camera_photo(
     threshold = confidence_threshold or settings.METER_OCR_CONFIDENCE_THRESHOLD
     status = (
         MeterReading.Status.CONFIRMED
-        if result.value is not None and result.confidence >= threshold
+        if result.value is not None and not result.requires_review and result.confidence >= threshold
         else MeterReading.Status.PENDING_REVIEW
     )
     reading = MeterReading.objects.create(

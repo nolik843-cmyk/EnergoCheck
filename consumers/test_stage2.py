@@ -10,6 +10,7 @@ from django.urls import reverse
 from PIL import Image
 
 from consumers.models import Consumer, Meter, MeterReading, SupplyObject
+from integrations.meter_ocr.base import RecognitionResult
 from integrations.meter_ocr.fake import FakeMeterReadingRecognizer
 from consumers.services import recognize_photo_reading, review_meter_reading
 
@@ -125,6 +126,52 @@ def test_consumer_photo_page_accepts_image(client, consumer_with_meter):
     assert reading.source == MeterReading.Source.PHOTO
     assert reading.status == MeterReading.Status.PENDING_REVIEW
 
+
+def test_employee_ocr_check_displays_results_without_creating_readings(
+    client, consumer_with_meter, monkeypatch, settings, tmp_path,
+):
+    user, consumer, meter = consumer_with_meter
+    settings.MEDIA_ROOT = tmp_path / "media"
+    MeterReading.objects.create(
+        consumer=consumer, meter=meter, reading_date="2026-12-01", value=1390,
+    )
+    employee = User.objects.create_user(username="ocr_check_employee", role=User.Role.EMPLOYEE)
+    url = reverse("ocr_check")
+    client.force_login(user)
+    assert client.get(url).status_code == 302
+    client.force_login(employee)
+    assert url in client.get(reverse("employee_dashboard")).content.decode()
+
+    class Recognizer:
+        def recognize(self, path, previous_value):
+            assert path.is_file()
+            assert previous_value == Decimal(1390)
+            return RecognitionResult(Decimal(1432), Decimal("0.90"), "01432", "test", requires_review=True)
+
+    monkeypatch.setattr("employee.views.get_meter_reading_recognizer", Recognizer)
+    image_buffer = BytesIO()
+    Image.new("RGB", (30, 30), color="white").save(image_buffer, format="PNG")
+
+    response = client.post(url, {
+        "meter": meter.pk,
+        "photo": SimpleUploadedFile("reading.png", image_buffer.getvalue(), content_type="image/png"),
+    })
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert "1432 кВт·ч" in html
+    assert "90,00%" in html
+    assert "Ручная проверка при отправке" in html
+    assert 'src="data:image/jpeg;base64,' in html
+    assert MeterReading.objects.count() == 1
+    assert not settings.MEDIA_ROOT.exists()
+
+    employee_reading = recognize_photo_reading(
+        consumer=consumer, meter=meter, reading_date="2027-01-01",
+        photo=SimpleUploadedFile("reading.png", image_buffer.getvalue(), content_type="image/png"),
+        recognizer=Recognizer(),
+    )
+    assert employee_reading.value == Decimal(1432)
+    assert employee_reading.status == MeterReading.Status.PENDING_REVIEW
 
 
 @pytest.mark.django_db
