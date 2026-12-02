@@ -5,7 +5,6 @@ import csv
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
-from django.urls import reverse
 
 from .forms import EnergyBalanceForm, PeriodForm
 from .models import EnergyBalance
