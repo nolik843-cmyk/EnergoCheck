@@ -222,9 +222,10 @@ class EasyOCRMeterReadingRecognizer:
                 and entry["raw_text"].strip().isdigit()
             ]
             agrees = bool(matching_confidences) and strong_values <= {value}
-            confidence = max(matching_confidences, default=Decimal(0))
+            confidence = max(matching_confidences, default=None)
             return RecognitionResult(
-                value, confidence.quantize(Decimal("0.0001")), segments, "easyocr",
+                value, confidence.quantize(Decimal("0.0001")) if confidence is not None else None,
+                segments, "easyocr",
                 "EasyOCR и проверка сегментов дали одинаковое показание." if agrees else
                 "Показание предложено по сегментам дисплея. EasyOCR его не подтвердил.",
                 not agrees,

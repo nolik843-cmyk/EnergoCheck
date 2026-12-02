@@ -241,13 +241,17 @@ def ocr_check_view(request: HttpRequest) -> HttpResponse:
             form.add_error("photo", "Не удалось прочитать изображение.")
         else:
             threshold = settings.METER_OCR_CONFIDENCE_THRESHOLD
+            confidence = result.confidence
             context.update(
                 result=result,
                 meter=meter,
                 previous_value=previous_value,
-                confidence_percent=result.confidence * 100,
+                confidence_percent=confidence * 100 if confidence is not None else None,
                 threshold_percent=threshold * 100,
-                automatic=result.value is not None and not result.requires_review and result.confidence >= threshold,
+                automatic=(
+                    result.value is not None and not result.requires_review
+                    and confidence is not None and confidence >= threshold
+                ),
                 preview=b64encode(output.getvalue()).decode("ascii"),
             )
     return render(request, "employee/ocr_check.html", context)

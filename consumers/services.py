@@ -195,7 +195,8 @@ def recognize_photo_reading(
     threshold = confidence_threshold or settings.METER_OCR_CONFIDENCE_THRESHOLD
     status = (
         MeterReading.Status.CONFIRMED
-        if result.value is not None and not result.requires_review and result.confidence >= threshold
+        if result.value is not None and not result.requires_review
+        and result.confidence is not None and result.confidence >= threshold
         else MeterReading.Status.PENDING_REVIEW
     )
     reading = MeterReading.objects.create(
@@ -261,7 +262,8 @@ def import_camera_photo(
     threshold = confidence_threshold or settings.METER_OCR_CONFIDENCE_THRESHOLD
     status = (
         MeterReading.Status.CONFIRMED
-        if result.value is not None and not result.requires_review and result.confidence >= threshold
+        if result.value is not None and not result.requires_review
+        and result.confidence is not None and result.confidence >= threshold
         else MeterReading.Status.PENDING_REVIEW
     )
     reading = MeterReading.objects.create(

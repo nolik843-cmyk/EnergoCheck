@@ -27,7 +27,7 @@
             <dt class="col-sm-6">Распознанное показание</dt>
             <dd class="col-sm-6">{% if result.value != None %}{{ result.value|floatformat:"-3" }} кВт·ч{% else %}Не распознано{% endif %}</dd>
             <dt class="col-sm-6">Уверенность OCR</dt>
-            <dd class="col-sm-6">{{ confidence_percent|floatformat:"2" }}%</dd>
+            <dd class="col-sm-6">{% if confidence_percent != None %}{{ confidence_percent|floatformat:"2" }}%{% else %}Нет оценки EasyOCR{% endif %}</dd>
             <dt class="col-sm-6">Порог автоподтверждения</dt>
             <dd class="col-sm-6">{{ threshold_percent|floatformat:"-2" }}%</dd>
             {% if meter %}

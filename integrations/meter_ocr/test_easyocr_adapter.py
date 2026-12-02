@@ -149,6 +149,7 @@ def test_green_lcd_segments_recover_reading_from_wrong_easyocr_guess(tmp_path):
     result = recognizer.recognize(path, previous_value=Decimal(1390))
     assert result.value == Decimal(1432)
     assert result.raw_text == "01432"
+    assert result.confidence is None
     assert result.requires_review
 
     recognizer._reader = StubReader([(box(0, 0, 140, 35), "01432", 0.88)])

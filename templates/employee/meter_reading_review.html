@@ -17,8 +17,10 @@
             <p class="mb-1">
               <strong>OCR:</strong>
               {{ reading.recognized_value|default:"не распознано" }} кВт·ч
-              {% if reading.recognition_confidence != None %}
+              {% if reading.recognition_confidence %}
                 · уверенность {{ reading.recognition_confidence }}
+              {% elif reading.recognized_value != None %}
+                · нет оценки EasyOCR
               {% endif %}
             </p>
             {% if reading.review_comment %}

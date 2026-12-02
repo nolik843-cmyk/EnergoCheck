@@ -9,7 +9,7 @@ from typing import Protocol
 @dataclass(frozen=True)
 class RecognitionResult:
     value: Decimal | None
-    confidence: Decimal
+    confidence: Decimal | None
     raw_text: str
     backend: str
     diagnostic: str = ""

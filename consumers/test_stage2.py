@@ -127,8 +127,12 @@ def test_consumer_photo_page_accepts_image(client, consumer_with_meter):
     assert reading.status == MeterReading.Status.PENDING_REVIEW
 
 
+@pytest.mark.parametrize(("confidence", "expected"), [
+    (Decimal("0.90"), "90,00%"),
+    (None, "Нет оценки EasyOCR"),
+])
 def test_employee_ocr_check_displays_results_without_creating_readings(
-    client, consumer_with_meter, monkeypatch, settings, tmp_path,
+    client, consumer_with_meter, monkeypatch, settings, tmp_path, confidence, expected,
 ):
     user, consumer, meter = consumer_with_meter
     settings.MEDIA_ROOT = tmp_path / "media"
@@ -146,7 +150,7 @@ def test_employee_ocr_check_displays_results_without_creating_readings(
         def recognize(self, path, previous_value):
             assert path.is_file()
             assert previous_value == Decimal(1390)
-            return RecognitionResult(Decimal(1432), Decimal("0.90"), "01432", "test", requires_review=True)
+            return RecognitionResult(Decimal(1432), confidence, "01432", "test", requires_review=True)
 
     monkeypatch.setattr("employee.views.get_meter_reading_recognizer", Recognizer)
     image_buffer = BytesIO()
@@ -159,7 +163,7 @@ def test_employee_ocr_check_displays_results_without_creating_readings(
     html = response.content.decode()
     assert response.status_code == 200
     assert "1432 кВт·ч" in html
-    assert "90,00%" in html
+    assert expected in html
     assert "Ручная проверка при отправке" in html
     assert 'src="data:image/jpeg;base64,' in html
     assert MeterReading.objects.count() == 1
@@ -171,6 +175,7 @@ def test_employee_ocr_check_displays_results_without_creating_readings(
         recognizer=Recognizer(),
     )
     assert employee_reading.value == Decimal(1432)
+    assert employee_reading.recognition_confidence == confidence
     assert employee_reading.status == MeterReading.Status.PENDING_REVIEW
 
 

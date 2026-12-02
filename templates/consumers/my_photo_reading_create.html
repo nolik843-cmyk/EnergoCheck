@@ -19,8 +19,10 @@
           {% if result %}
             <div class="alert {% if result.status == 'CONFIRMED' %}alert-success{% else %}alert-warning{% endif %} mt-4">
               <strong>Распознано:</strong> {{ result.recognized_value|default:"не удалось" }}
-              {% if result.recognition_confidence != None %}
+              {% if result.recognition_confidence %}
                 <br>Уверенность: {{ result.recognition_confidence }}
+              {% elif result.recognized_value != None %}
+                <br>Уверенность: нет оценки EasyOCR
               {% endif %}
               <br>Статус: {{ result.get_status_display }}
             </div>
