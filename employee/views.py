@@ -231,3 +231,20 @@ def meter_edit_view(request: HttpRequest, pk: int) -> HttpResponse:
         form.save()
         return redirect("consumer_detail", pk=meter.supply_object.consumer_id)
     return render(request, "employee/entity_create.html", {"form": form, "title": "Изменить прибор"})
+
+
+@login_required
+@user_passes_test(is_employee)
+def anomaly_review_action_view(request: HttpRequest, anomaly_id: int) -> HttpResponse:
+    anomaly = get_object_or_404(ConsumptionAnomaly, pk=anomaly_id)
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "confirm":
+            anomaly.status = ConsumptionAnomaly.Status.CONFIRMED
+        elif action == "reject":
+            anomaly.status = ConsumptionAnomaly.Status.REJECTED
+        else:
+            anomaly.status = ConsumptionAnomaly.Status.REVIEWING
+        anomaly.review_comment = request.POST.get("comment", "").strip()
+        anomaly.save(update_fields=["status", "review_comment"])
+    return redirect("anomaly_list")
