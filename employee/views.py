@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -23,7 +24,6 @@ from employee.forms import (
     PhotoReadingForm,
     SupplyObjectForm,
 )
-from django.core.exceptions import ValidationError
 from integrations.meter_ocr.factory import get_meter_reading_recognizer
 
 
@@ -59,7 +59,7 @@ def consumer_create_view(request: HttpRequest) -> HttpResponse:
 @login_required
 @user_passes_test(is_employee)
 def meter_reading_create_view(request: HttpRequest, consumer_id: int) -> HttpResponse:
-    consumer = Consumer.objects.get(pk=consumer_id)
+    consumer = get_object_or_404(Consumer, pk=consumer_id)
     meters = Meter.objects.filter(
         supply_object__consumer=consumer,
         status=Meter.Status.ACTIVE,
