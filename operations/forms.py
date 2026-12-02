@@ -74,7 +74,6 @@ class ConnectionReviewForm(forms.ModelForm):
             "decision_comment": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
         }
 
-
     def clean_estimated_cost(self):
         value = self.cleaned_data["estimated_cost"]
         if value < Decimal("0.00"):
