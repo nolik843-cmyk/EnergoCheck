@@ -7,6 +7,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
 from consumers.models import Consumer, Contract, Meter, SupplyObject
+from consumers.services import MIN_READING_DATE
 
 User = get_user_model()
 
@@ -204,7 +205,7 @@ class MeterReadingForm(forms.Form):
     )
     reading_date = forms.DateField(
         label="Дата показания",
-        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"})
+        widget=forms.DateInput(attrs={"class": "form-control", "type": "date", "min": MIN_READING_DATE.isoformat()})
     )
     value = forms.DecimalField(
         label="Показание, кВт·ч",
@@ -228,7 +229,7 @@ class PhotoReadingForm(forms.Form):
     )
     reading_date = forms.DateField(
         label="Дата показания",
-        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+        widget=forms.DateInput(attrs={"class": "form-control", "type": "date", "min": MIN_READING_DATE.isoformat()}),
     )
     photo = forms.ImageField(
         label="Фотография счётчика",

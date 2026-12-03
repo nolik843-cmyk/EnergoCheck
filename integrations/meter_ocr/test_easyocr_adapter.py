@@ -79,6 +79,15 @@ def test_ocr_reader_is_reused_between_requests(settings):
     assert first is second
 
 
+def test_serial_ocr_recognizes_short_hyphenated_numbers(tmp_path):
+    recognizer = EasyOCRMeterReadingRecognizer()
+    recognizer._reader = StubReader([
+        (box(0, 0, 30, 10), "M-90", 0.9),
+        (box(0, 20, 60, 30), "01516", 0.95),
+    ])
+    assert recognizer.read_serial_numbers(tmp_path / "photo.jpg") == {"M90"}
+
+
 
 def test_fragmented_display_digits_can_be_reassembled():
     results = [

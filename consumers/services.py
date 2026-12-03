@@ -21,6 +21,20 @@ from integrations.meter_ocr.uploads import recognize_upload
 from .models import Consumer, Contract, Meter, MeterReading, SupplyObject
 
 
+MIN_READING_DATE = date(1900, 1, 1)
+
+
+def validate_reading_date(reading_date: date | str, meter: Meter | None) -> None:
+    reading_date = date.fromisoformat(reading_date) if isinstance(reading_date, str) else reading_date
+    if reading_date < MIN_READING_DATE:
+        raise ValidationError("Дата показания должна быть не раньше 1 января 1900 года.")
+    if meter is not None:
+        installed = meter.install_date
+        installed = date.fromisoformat(installed) if isinstance(installed, str) else installed
+        if reading_date < installed:
+            raise ValidationError(f"Дата показания раньше даты установки прибора ({installed:%d.%m.%Y}).")
+
+
 def get_active_consumers() -> QuerySet[Consumer]:
     return Consumer.objects.filter(is_active=True).select_related("user")
 
@@ -81,6 +95,7 @@ def submit_manual_reading(
     if meter is not None and meter.supply_object.consumer_id != consumer.id:
         raise ValidationError("Выбранный прибор учета не принадлежит потребителю.")
 
+    validate_reading_date(reading_date, meter)
     Consumer.objects.select_for_update().get(pk=consumer.pk)
     readings = MeterReading.objects.filter(consumer=consumer, reading_date=reading_date)
     if meter is not None:
@@ -139,6 +154,8 @@ def review_meter_reading(
     reading = MeterReading.objects.select_for_update().get(pk=reading.pk)
     if reading.status != MeterReading.Status.PENDING_REVIEW:
         raise ValidationError("Это показание уже рассмотрено.")
+    if approved:
+        validate_reading_date(reading.reading_date, reading.meter)
     update_fields = ["status", "review_comment", "confirmed_at"]
 
     if approved and corrected_value is not None:
@@ -195,6 +212,7 @@ def recognize_photo_reading(
     if meter.supply_object.consumer_id != consumer.id:
         raise ValidationError("Выбранный прибор учета не принадлежит потребителю.")
 
+    validate_reading_date(reading_date, meter)
     previous = (
         MeterReading.objects.filter(
             consumer=consumer,
@@ -210,6 +228,7 @@ def recognize_photo_reading(
         previous_value=previous.value if previous is not None else meter.commissioning_reading,
         expected_serial=meter.serial_number,
         registered_serials=tuple(Meter.objects.values_list("serial_number", flat=True)),
+        require_serial_match=entered_by is not None and getattr(entered_by, "is_consumer", False),
     )
     return _save_ocr_reading(
         consumer=consumer,

@@ -149,13 +149,14 @@ def test_consumer_photo_page_accepts_image(client, consumer_with_meter):
     assert reading.status == MeterReading.Status.PENDING_REVIEW
 
 
-@pytest.mark.parametrize(("serials", "expected_status", "rejected"), [
-    ({"METER001"}, MeterReading.Status.CONFIRMED, False),
-    ({"METER999"}, None, True),
-    (set(), MeterReading.Status.PENDING_REVIEW, False),
+@pytest.mark.parametrize(("serials", "error"), [
+    ({"METER001"}, None),
+    ({"METER90"}, "На фотографии номер другого или неизвестного прибора"),
+    ({"METER001", "METER999"}, "На фотографии номер другого или неизвестного прибора"),
+    (set(), "Не удалось сверить номер прибора"),
 ])
 def test_consumer_photo_checks_printed_serial(
-    client, consumer_with_meter, monkeypatch, settings, tmp_path, serials, expected_status, rejected,
+    client, consumer_with_meter, monkeypatch, settings, tmp_path, serials, error,
 ):
     user, consumer, meter = consumer_with_meter
     settings.MEDIA_ROOT = tmp_path / "media"
@@ -174,12 +175,42 @@ def test_consumer_photo_checks_printed_serial(
         "photo": SimpleUploadedFile("reading.png", image.getvalue(), content_type="image/png"),
     })
     assert response.status_code == 200
-    if rejected:
-        assert "На фотографии номер другого или неизвестного прибора" in response.content.decode()
+    if error:
+        assert error in response.content.decode()
         assert not consumer.meter_readings.exists()
         assert not settings.MEDIA_ROOT.exists()
     else:
-        assert consumer.meter_readings.get().status == expected_status
+        assert consumer.meter_readings.get().status == MeterReading.Status.CONFIRMED
+
+
+@pytest.mark.parametrize(("reading_date", "error"), [
+    ("1899-12-31", "не раньше 1 января 1900 года"),
+    ("1900-10-01", "раньше даты установки прибора"),
+])
+def test_reading_forms_reject_dates_before_meter_installation(
+    client, consumer_with_meter, monkeypatch, reading_date, error,
+):
+    user, consumer, meter = consumer_with_meter
+    client.force_login(user)
+    image = BytesIO()
+    Image.new("RGB", (30, 30), "white").save(image, format="PNG")
+
+    class NoOCR:
+        def recognize(self, *_args, **_kwargs):
+            pytest.fail("The invalid date reached OCR")
+
+    monkeypatch.setattr("consumers.views.get_meter_reading_recognizer", NoOCR)
+    for route, fields in (
+        ("my_meter_reading_create", {"value": "1516"}),
+        ("my_photo_reading_create", {
+            "photo": SimpleUploadedFile("reading.png", image.getvalue(), content_type="image/png"),
+        }),
+    ):
+        response = client.post(reverse(route), {
+            "meter": meter.pk, "reading_date": reading_date, **fields,
+        })
+        assert error in response.content.decode()
+    assert not consumer.meter_readings.exists()
 
 
 def test_repeated_recognized_photo_does_not_create_another_pending_reading(consumer_with_meter, settings, tmp_path):

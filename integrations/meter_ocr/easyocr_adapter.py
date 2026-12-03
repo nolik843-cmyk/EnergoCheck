@@ -149,7 +149,7 @@ class EasyOCRMeterReadingRecognizer:
         return {
             re.sub(r"[^A-Z0-9]", "", match.group())
             for _, text, confidence in results if confidence >= 0.65
-            for match in re.finditer(r"\b[A-Z]{1,6}\s*-?\s*\d{3,}\b", text.upper())
+            for match in re.finditer(r"\b[A-Z]{1,6}(?:\s*-\s*\d+|\s*\d{3,})\b", text.upper())
         }
 
     def _read_display_region(self, image_path: Path):

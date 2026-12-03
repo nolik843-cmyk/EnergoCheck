@@ -13,6 +13,7 @@ from .base import MeterReadingRecognizer, RecognitionResult
 def recognize_upload(
     photo, *, recognizer: MeterReadingRecognizer, previous_value: Decimal | None = None,
     expected_serial: str | None = None, registered_serials: tuple[str, ...] = (),
+    require_serial_match: bool = False,
 ) -> RecognitionResult:
     try:
         photo.seek(0)
@@ -39,14 +40,18 @@ def recognize_upload(
             prefix = re.match(r"[A-Z]+", expected)
             detected = {
                 serial for serial in serials
-                if serial in known or (prefix and re.fullmatch(prefix.group() + r"\d{3,}", serial))
+                if serial in known or (prefix and re.fullmatch(prefix.group() + r"\d+", serial))
             }
-            if detected and expected not in detected:
+            if detected - {expected}:
                 raise ValidationError(
                     "На фотографии номер другого или неизвестного прибора. "
                     "Выберите свой прибор и загрузите фото с его номером."
                 )
             if detected != {expected}:
+                if require_serial_match:
+                    raise ValidationError(
+                        "Не удалось сверить номер прибора. Загрузите фото, на котором полностью видны дисплей и серийный номер выбранного счётчика."
+                    )
                 return replace(
                     result,
                     requires_review=True,
