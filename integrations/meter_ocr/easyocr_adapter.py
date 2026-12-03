@@ -138,6 +138,20 @@ class EasyOCRMeterReadingRecognizer:
             self._reader = easyocr.Reader(self.languages, gpu=False, verbose=False)
         return self._reader
 
+    def read_serial_numbers(self, image_path: Path) -> set[str]:
+        try:
+            results = self._get_reader().readtext(
+                str(image_path), allowlist="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789- ",
+                detail=1, paragraph=False,
+            )
+        except Exception:
+            return set()
+        return {
+            re.sub(r"[^A-Z0-9]", "", match.group())
+            for _, text, confidence in results if confidence >= 0.65
+            for match in re.finditer(r"\b[A-Z]{1,6}\s*-?\s*\d{3,}\b", text.upper())
+        }
+
     def _read_display_region(self, image_path: Path):
         """Дополнительный OCR-проход по зоне дисплея с усилением контраста."""
         import cv2

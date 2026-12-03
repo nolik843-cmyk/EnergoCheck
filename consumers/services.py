@@ -208,6 +208,8 @@ def recognize_photo_reading(
     result = recognize_upload(
         photo, recognizer=recognizer,
         previous_value=previous.value if previous is not None else meter.commissioning_reading,
+        expected_serial=meter.serial_number,
+        registered_serials=tuple(Meter.objects.values_list("serial_number", flat=True)),
     )
     return _save_ocr_reading(
         consumer=consumer,

@@ -9,7 +9,7 @@
       <div class="card shadow-sm border-0">
         <div class="card-body">
           <h1 class="h3 mb-2">Показание по фотографии</h1>
-          <p class="text-muted">Система распознает цифры на счётчике. Результат с низкой уверенностью попадёт сотруднику на проверку.</p>
+          <p class="text-muted">Сфотографируйте дисплей и серийный номер выбранного счётчика. Сомнительный результат попадёт сотруднику на проверку.</p>
           <form method="post" enctype="multipart/form-data">
             {% csrf_token %}
             {{ form.as_p }}

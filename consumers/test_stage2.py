@@ -149,6 +149,39 @@ def test_consumer_photo_page_accepts_image(client, consumer_with_meter):
     assert reading.status == MeterReading.Status.PENDING_REVIEW
 
 
+@pytest.mark.parametrize(("serials", "expected_status", "rejected"), [
+    ({"METER001"}, MeterReading.Status.CONFIRMED, False),
+    ({"METER999"}, None, True),
+    (set(), MeterReading.Status.PENDING_REVIEW, False),
+])
+def test_consumer_photo_checks_printed_serial(
+    client, consumer_with_meter, monkeypatch, settings, tmp_path, serials, expected_status, rejected,
+):
+    user, consumer, meter = consumer_with_meter
+    settings.MEDIA_ROOT = tmp_path / "media"
+    settings.ML_MODELS_DIR = tmp_path
+
+    class Recognizer(FakeMeterReadingRecognizer):
+        def read_serial_numbers(self, path):
+            return serials
+
+    monkeypatch.setattr("consumers.views.get_meter_reading_recognizer", lambda: Recognizer(Decimal(1478)))
+    client.force_login(user)
+    image = BytesIO()
+    Image.new("RGB", (30, 30), "white").save(image, format="PNG")
+    response = client.post(reverse("my_photo_reading_create"), {
+        "meter": meter.pk, "reading_date": "2027-02-01",
+        "photo": SimpleUploadedFile("reading.png", image.getvalue(), content_type="image/png"),
+    })
+    assert response.status_code == 200
+    if rejected:
+        assert "На фотографии номер другого или неизвестного прибора" in response.content.decode()
+        assert not consumer.meter_readings.exists()
+        assert not settings.MEDIA_ROOT.exists()
+    else:
+        assert consumer.meter_readings.get().status == expected_status
+
+
 def test_repeated_recognized_photo_does_not_create_another_pending_reading(consumer_with_meter, settings, tmp_path):
     _, consumer, meter = consumer_with_meter
     settings.MEDIA_ROOT = tmp_path / "media"
