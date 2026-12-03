@@ -64,7 +64,6 @@ def populate_demo_data() -> None:
         username = (
             "consumer_demo"
             if data["account_number"] == "A-1001"
-            and User.objects.filter(username="consumer_demo").exists()
             else f"consumer_{data['account_number'].lower().replace('-', '_')}"
         )
         consumer_user = get_or_create_demo_user(
@@ -113,19 +112,19 @@ def populate_demo_data() -> None:
         )
         meters.append(meter)
 
-    for index, (consumer, meter) in enumerate(zip(created_consumers, meters, strict=True), start=1):
-        MeterReading.objects.get_or_create(
-            consumer=consumer,
-            meter=meter,
-            reading_date=date(2026, 8, 25),
-            defaults={"value": Decimal(f"{150 + index * 20}.000")},
-        )
-        MeterReading.objects.get_or_create(
-            consumer=consumer,
-            meter=meter,
-            reading_date=date(2026, 9, 25),
-            defaults={"value": Decimal(f"{200 + index * 25}.500")},
-        )
+    for index, (consumer, meter) in enumerate(
+        zip(created_consumers, meters, strict=True),
+        start=1,
+    ):
+        base_value = Decimal(1000 * index)
+        monthly_growth = Decimal(35 + index * 5)
+        for month in range(1, 10):
+            MeterReading.objects.get_or_create(
+                consumer=consumer,
+                meter=meter,
+                reading_date=date(2026, month, 25),
+                defaults={"value": base_value + monthly_growth * month},
+            )
 
     invoice_1 = get_or_create_demo_invoice(
         consumer=created_consumers[0],
@@ -186,9 +185,16 @@ def get_or_create_demo_user(*, username: str, role: str, password: str | None) -
         user.role = role
         user.save(update_fields=["password", "role"])
         print(f"Generated password for {username}: {generated_password}")
-    elif user.role != role:
-        user.role = role
-        user.save(update_fields=["role"])
+    else:
+        update_fields = []
+        if user.role != role:
+            user.role = role
+            update_fields.append("role")
+        if password:
+            user.set_password(password)
+            update_fields.append("password")
+        if update_fields:
+            user.save(update_fields=update_fields)
     return user
 
 

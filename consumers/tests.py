@@ -152,6 +152,34 @@ class TestConsumerBilling:
         assert response.context["consumer"] == consumer
         assert "Елена Васильева" in response.content.decode()
 
+    @pytest.mark.parametrize("role", [User.Role.EMPLOYEE, User.Role.CONSUMER])
+    def test_reading_history_lists_only_confirmed_readings(self, client, role):
+        user = User.objects.create_user(username="readings_user", role=role)
+        consumer = Consumer.objects.create(
+            user=user if user.is_consumer else None,
+            account_number="A-READINGS",
+            full_name="Потребитель",
+            address="ул. Речная, 18",
+            contract_number="K-READINGS",
+        )
+        for value, status in (
+            (0, MeterReading.Status.REJECTED),
+            (1200, MeterReading.Status.PENDING_REVIEW),
+            (1390, MeterReading.Status.CONFIRMED),
+        ):
+            MeterReading.objects.create(
+                consumer=consumer, reading_date="2026-12-01", value=value,
+                source=MeterReading.Source.PHOTO, status=status,
+            )
+        client.force_login(user)
+        url = reverse("consumer_dashboard") if user.is_consumer else reverse("consumer_detail", args=[consumer.pk])
+        response = client.get(url)
+
+        assert response.status_code == 200
+        assert [reading.value for reading in response.context["readings"]] == [Decimal(1390)]
+        assert ">1390,000 кВт·ч<" in response.content.decode()
+        assert consumer.meter_readings.count() == 3
+
     def test_consumer_role_cannot_open_employee_page(self, client):
         consumer_user = User.objects.create_user(
             username="consumer_detail",

@@ -1,26 +1,34 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}{{ title }}{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{% static 'core/employee-dashboard.css' %}">
+  <script src="{% static 'core/employee-dashboard.js' %}" defer></script>
+{% endblock %}
 
 {% block content %}
-<div class="container py-5">
-  <div class="d-flex justify-content-between align-items-center mb-4">
+<div class="container employee-dashboard py-4 py-lg-5">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
       <h1 class="h3 mb-1">Панель сотрудника</h1>
       <p class="text-muted mb-0">Операции по учёту и обслуживанию абонентов</p>
     </div>
-    <a href="/" class="btn btn-outline-secondary">На главную</a>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{% url 'meter_reading_review' %}" class="btn btn-primary">Показания на проверке ({{ pending_readings_count }})</a>
+      <a href="/" class="btn btn-outline-secondary">На главную</a>
+    </div>
   </div>
 
-  <div class="row g-4 mb-4">
-    <div class="col-lg-7">
-      <div class="card shadow-sm border-0 h-100">
+  <div class="row g-3 mb-4">
+    <div class="col-lg-6">
+      <div class="card dashboard-card h-100">
         <div class="card-body">
           <h2 class="h5 mb-3">Активные потребители</h2>
           <div class="list-group">
             {% for consumer in consumers %}
               <a class="list-group-item list-group-item-action" href="{% url 'consumer_detail' consumer.pk %}">
-                <div class="d-flex justify-content-between">
+                <div class="d-flex justify-content-between gap-2">
                   <span>{{ consumer.full_name }}</span>
                   <span class="text-muted">{{ consumer.account_number }}</span>
                 </div>
@@ -33,8 +41,8 @@
       </div>
     </div>
 
-    <div class="col-lg-5">
-      <div class="card shadow-sm border-0 h-100">
+    <div class="col-lg-6">
+      <div class="card dashboard-card h-100">
         <div class="card-body">
           <h2 class="h5 mb-3">Непогашенные счета</h2>
           {% if unpaid_invoices %}
@@ -52,12 +60,43 @@
     </div>
   </div>
 
-  <div class="d-flex flex-wrap gap-2">
-    <a href="{% url 'consumer_create' %}" class="btn btn-primary">Новый потребитель</a>
-    <a href="{% url 'supply_object_create' %}" class="btn btn-outline-primary">Новый объект</a>
-    <a href="{% url 'contract_create' %}" class="btn btn-outline-primary">Новый договор</a>
-    <a href="{% url 'meter_create' %}" class="btn btn-outline-primary">Новый прибор учета</a>
-    <a href="{% url 'anomaly_list' %}" class="btn btn-outline-warning">Аномалии</a>
+  <div class="row g-3" data-dashboard-actions>
+    {% for group_title, actions in action_groups %}
+      <section class="col-sm-6 col-lg-3" aria-labelledby="dashboard-group-{{ forloop.counter }}">
+        <div class="card dashboard-card h-100">
+          <div class="card-body">
+            <h2 class="h5 mb-3" id="dashboard-group-{{ forloop.counter }}">{{ group_title }}</h2>
+            <ul class="list-unstyled d-grid gap-2 mb-0">
+              {% for action in actions %}
+                <li>
+                  <a class="dashboard-action{% if action.route == default_action %} is-previewed{% endif %}"
+                     href="{% url action.route %}"
+                     data-preview="preview-{{ action.route }}">{{ action.title }}</a>
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        </div>
+      </section>
+    {% endfor %}
+    <section class="col-lg-6" aria-labelledby="dashboard-preview-title">
+      <div class="card dashboard-card h-100">
+        <div class="card-body d-flex flex-column">
+          <h2 class="h5 mb-3" id="dashboard-preview-title">Предпросмотр</h2>
+          {% for action in dashboard_actions %}
+            <div class="dashboard-preview" id="preview-{{ action.route }}"{% if action.route != default_action %} hidden{% endif %}>
+              <h3 class="h6 dashboard-preview-heading" tabindex="-1">{{ action.title }}</h3>
+              <ul class="list-unstyled dashboard-preview-list">
+                {% for item in action.preview %}
+                  <li>{{ item }}</li>
+                {% endfor %}
+              </ul>
+              <a class="btn btn-primary align-self-start" href="{% url action.route %}">{{ action.open_label }}</a>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
   </div>
 </div>
 {% endblock %}
