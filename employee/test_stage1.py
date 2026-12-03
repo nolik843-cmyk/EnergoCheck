@@ -308,3 +308,56 @@ def test_employee_renames_consumer_login_without_changing_password_or_account(cl
     assert not client.login(username="old_portal_login", password=password)
     assert client.login(username="renamed_portal_login", password=password)
     assert client.get(reverse("consumer_dashboard")).context["consumer"] == first
+
+
+@pytest.mark.parametrize("kind", ["consumer", "supply_object", "contract", "meter"])
+def test_employee_can_delete_unused_catalogue_record(client, consumers, kind):
+    from consumers.models import Meter
+
+    consumer, _ = consumers
+    records = {"consumer": consumer}
+    if kind != "consumer":
+        supply = SupplyObject.objects.create(consumer=consumer, address=consumer.address)
+        records["supply_object"] = supply
+        if kind == "contract":
+            records[kind] = Contract.objects.create(
+                consumer=consumer, supply_object=supply, number="DEMO-DELETE", start_date=date(2026, 1, 1),
+            )
+        if kind == "meter":
+            records[kind] = Meter.objects.create(
+                supply_object=supply, serial_number="DEMO-DELETE", install_date=date(2026, 1, 1),
+            )
+    instance = records[kind]
+    url = reverse(f"{kind}_delete", args=[instance.pk])
+    consumer_user = User.objects.create_user(username="catalogue_consumer", role=User.Role.CONSUMER)
+    client.force_login(consumer_user)
+    assert client.post(url).status_code == 302
+    assert type(instance).objects.filter(pk=instance.pk).exists()
+
+    employee = User.objects.create_user(username="catalogue_employee", role=User.Role.EMPLOYEE)
+    client.force_login(employee)
+    edit = client.get(reverse(f"{kind}_edit", args=[instance.pk]))
+    assert url in edit.content.decode()
+    assert client.get(url).status_code == 200
+    assert type(instance).objects.filter(pk=instance.pk).exists()
+    assert client.post(url).status_code == 302
+    assert not type(instance).objects.filter(pk=instance.pk).exists()
+
+
+def test_employee_cannot_delete_meter_with_readings(client, consumers):
+    from consumers.models import Meter, MeterReading
+
+    consumer, _ = consumers
+    supply = SupplyObject.objects.create(consumer=consumer, address=consumer.address)
+    meter = Meter.objects.create(supply_object=supply, serial_number="USED", install_date=date(2026, 1, 1))
+    reading = MeterReading.objects.create(
+        consumer=consumer, meter=meter, reading_date=date(2026, 1, 1), value=Decimal("10"),
+    )
+    employee = User.objects.create_user(username="blocked_catalogue_employee", role=User.Role.EMPLOYEE)
+    client.force_login(employee)
+    url = reverse("meter_delete", args=[meter.pk])
+    response = client.post(url)
+    assert response.status_code == 409
+    assert "С записью связаны показания" in response.content.decode()
+    reading.refresh_from_db()
+    assert reading.meter_id == meter.pk

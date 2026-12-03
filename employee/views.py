@@ -14,7 +14,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 from PIL import Image, ImageOps
 
 from consumers.models import (
@@ -388,46 +388,129 @@ def meter_create_view(request: HttpRequest) -> HttpResponse:
 
 @login_required
 @user_passes_test(is_employee)
+@transaction.atomic
 def consumer_edit_view(request: HttpRequest, pk: int) -> HttpResponse:
-    consumer = get_object_or_404(Consumer, pk=pk)
+    records = Consumer.objects.select_for_update() if request.method == "POST" else Consumer.objects.all()
+    consumer = get_object_or_404(records, pk=pk)
     form = ConsumerCreateForm(request.POST or None, instance=consumer)
     if request.method == "POST" and form.is_valid():
         form.save()
+        messages.success(request, "Изменения сохранены.")
         return redirect("consumer_detail", pk=consumer.pk)
-    return render(request, "employee/entity_create.html", {"form": form, "title": "Изменить потребителя"})
+    return render(request, "employee/entity_create.html", {
+        "form": form, "title": "Изменить потребителя",
+        "back_url": reverse("consumer_detail", args=[pk]), "delete_url": reverse("consumer_delete", args=[pk]),
+    })
 
 
 @login_required
 @user_passes_test(is_employee)
+@transaction.atomic
 def supply_object_edit_view(request: HttpRequest, pk: int) -> HttpResponse:
-    obj = get_object_or_404(SupplyObject, pk=pk)
+    records = SupplyObject.objects.select_for_update() if request.method == "POST" else SupplyObject.objects.all()
+    obj = get_object_or_404(records, pk=pk)
     form = SupplyObjectForm(request.POST or None, instance=obj)
     if request.method == "POST" and form.is_valid():
         form.save()
+        messages.success(request, "Изменения сохранены.")
         return redirect("consumer_detail", pk=obj.consumer_id)
-    return render(request, "employee/entity_create.html", {"form": form, "title": "Изменить объект"})
+    return render(request, "employee/entity_create.html", {
+        "form": form, "title": "Изменить объект",
+        "back_url": reverse("consumer_detail", args=[obj.consumer_id]),
+        "delete_url": reverse("supply_object_delete", args=[pk]),
+    })
 
 
 @login_required
 @user_passes_test(is_employee)
+@transaction.atomic
 def contract_edit_view(request: HttpRequest, pk: int) -> HttpResponse:
-    contract = get_object_or_404(Contract, pk=pk)
+    records = Contract.objects.select_for_update() if request.method == "POST" else Contract.objects.all()
+    contract = get_object_or_404(records, pk=pk)
     form = ContractForm(request.POST or None, instance=contract)
     if request.method == "POST" and form.is_valid():
         form.save()
+        messages.success(request, "Изменения сохранены.")
         return redirect("consumer_detail", pk=contract.consumer_id)
-    return render(request, "employee/entity_create.html", {"form": form, "title": "Изменить договор"})
+    return render(request, "employee/entity_create.html", {
+        "form": form, "title": "Изменить договор",
+        "back_url": reverse("consumer_detail", args=[contract.consumer_id]),
+        "delete_url": reverse("contract_delete", args=[pk]),
+    })
 
 
 @login_required
 @user_passes_test(is_employee)
+@transaction.atomic
 def meter_edit_view(request: HttpRequest, pk: int) -> HttpResponse:
-    meter = get_object_or_404(Meter, pk=pk)
+    records = Meter.objects.select_for_update() if request.method == "POST" else Meter.objects.all()
+    meter = get_object_or_404(records, pk=pk)
     form = MeterForm(request.POST or None, instance=meter)
     if request.method == "POST" and form.is_valid():
         form.save()
+        messages.success(request, "Изменения сохранены.")
         return redirect("consumer_detail", pk=meter.supply_object.consumer_id)
-    return render(request, "employee/entity_create.html", {"form": form, "title": "Изменить прибор"})
+    return render(request, "employee/entity_create.html", {
+        "form": form, "title": "Изменить прибор",
+        "back_url": reverse("consumer_detail", args=[meter.supply_object.consumer_id]),
+        "delete_url": reverse("meter_delete", args=[pk]),
+    })
+
+
+_CATALOGUE_DELETE = {
+    "consumer": (Consumer, "Удалить потребителя?", (
+        ("supply_objects", "объекты потребления"), ("contracts", "договоры"),
+        ("meter_readings", "показания"), ("consumption_anomalies", "аномалии"),
+        ("invoices", "счета"), ("connection_applications", "заявки на подключение"),
+    )),
+    "supply_object": (SupplyObject, "Удалить объект потребления?", (
+        ("meters", "приборы учёта"), ("contracts", "договоры"),
+    )),
+    "contract": (Contract, "Удалить договор?", (("invoices", "счета"),)),
+    "meter": (Meter, "Удалить прибор учёта?", (
+        ("readings", "показания"), ("consumption_anomalies", "аномалии"),
+        ("replaced_meters", "связанные замены приборов"),
+    )),
+}
+
+
+@login_required
+@user_passes_test(is_employee)
+@require_http_methods(["GET", "POST"])
+def catalogue_delete_view(request: HttpRequest, pk: int, *, kind: str) -> HttpResponse:
+    model, title, relations = _CATALOGUE_DELETE[kind]
+    obj = get_object_or_404(model, pk=pk)
+    if kind == "consumer":
+        success_url = reverse("consumer_list")
+    else:
+        consumer_id = obj.supply_object.consumer_id if kind == "meter" else obj.consumer_id
+        success_url = reverse("consumer_detail", args=[consumer_id])
+
+    def dependencies(item):
+        labels = [label for relation, label in relations if getattr(item, relation).exists()]
+        if kind == "consumer" and item.user_id is not None:
+            labels.append("учётная запись")
+        return labels
+
+    blocked_by = dependencies(obj)
+    if request.method == "POST":
+        try:
+            with transaction.atomic():
+                obj = get_object_or_404(model.objects.select_for_update(), pk=pk)
+                blocked_by = dependencies(obj)
+                if not blocked_by:
+                    obj.delete()
+        except IntegrityError:
+            blocked_by = ["связанные записи"]
+        if not blocked_by:
+            messages.success(request, "Запись удалена.")
+            return redirect(success_url)
+    return render(request, "employee/catalogue_confirm_delete.html", {
+        "title": title,
+        "obj": obj,
+        "blocked_by": blocked_by,
+        "cancel_url": reverse(f"{kind}_edit", args=[pk]),
+    }, status=409 if request.method == "POST" else 200)
 
 
 @login_required

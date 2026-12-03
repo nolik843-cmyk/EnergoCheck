@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+  <div class="card shadow-sm border-0 mx-auto" style="max-width: 36rem;">
+    <div class="card-body p-4">
+      <h1 class="h3">{{ title }}</h1>
+      <p class="mb-3">{{ obj }}</p>
+      {% if blocked_by %}
+        <p class="alert alert-warning">Удаление недоступно. С записью связаны {{ blocked_by|join:", " }}.</p>
+        <a href="{{ cancel_url }}" class="btn btn-outline-secondary">К редактированию</a>
+      {% else %}
+        <form method="post" class="d-flex flex-wrap gap-2">
+          {% csrf_token %}
+          <a href="{{ cancel_url }}" class="btn btn-outline-secondary">Отмена</a>
+          <button type="submit" class="btn btn-danger">Удалить запись</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
