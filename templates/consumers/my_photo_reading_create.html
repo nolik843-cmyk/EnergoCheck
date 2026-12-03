@@ -10,15 +10,39 @@
         <div class="card-body">
           <h1 class="h3 mb-2">Показание по фотографии</h1>
           <p class="text-muted">Сфотографируйте дисплей и полный серийный номер выбранного счётчика. Если номер совпадёт, показание с низкой уверенностью проверит сотрудник.</p>
+          {% if form.errors %}
+            <div class="alert alert-danger" role="alert">
+              <h2 class="h6">Показание не отправлено</h2>
+              <ul class="mb-0">
+                {% for error in form.non_field_errors %}
+                  <li>{{ error }}</li>
+                {% endfor %}
+                {% for field in form %}
+                  {% if field.errors %}
+                    <li id="{{ field.auto_id }}_error">
+                      <strong>{{ field.label }}.</strong>
+                      {% for error in field.errors %}{{ error }} {% endfor %}
+                    </li>
+                  {% endif %}
+                {% endfor %}
+              </ul>
+            </div>
+          {% endif %}
           <form method="post" enctype="multipart/form-data">
             {% csrf_token %}
-            {{ form.as_p }}
+            {% for field in form %}
+              <div class="mb-3">
+                {{ field.label_tag }}
+                {{ field }}
+              </div>
+            {% endfor %}
             <button type="submit" class="btn btn-primary">Распознать и отправить</button>
             <a href="{% url 'my_meter_reading_create' %}" class="btn btn-outline-secondary">Назад</a>
           </form>
           {% if result %}
             <div class="alert {% if result.status == 'CONFIRMED' %}alert-success{% else %}alert-warning{% endif %} mt-4">
-              <strong>Распознано:</strong> {{ result.recognized_value|default:"не удалось" }}
+              <h2 class="h6">{% if result.status == 'CONFIRMED' %}Показание отправлено{% else %}Показание отправлено на проверку{% endif %}</h2>
+              <strong>Распознано:</strong> {{ result.recognized_value|default_if_none:"не удалось" }}
               {% if result.recognition_confidence %}
                 <br>Уверенность: {{ result.recognition_confidence }}
               {% elif result.recognized_value != None %}

@@ -83,7 +83,10 @@ def my_photo_reading_create(request: HttpRequest) -> HttpResponse:
         supply_object__consumer=consumer,
         status=Meter.Status.ACTIVE,
     )
-    form = PhotoReadingForm(request.POST or None, request.FILES or None, meters=meters)
+    if request.method == "POST":
+        form = PhotoReadingForm(request.POST, request.FILES, meters=meters)
+    else:
+        form = PhotoReadingForm(meters=meters)
     result = None
     if request.method == "POST" and form.is_valid():
         try:
@@ -96,7 +99,7 @@ def my_photo_reading_create(request: HttpRequest) -> HttpResponse:
                 entered_by=request.user,
             )
         except ValidationError as error:
-            form.add_error(None, error.message)
+            form.add_error(None, error)
     return render(
         request,
         "consumers/my_photo_reading_create.html",

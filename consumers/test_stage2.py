@@ -176,11 +176,27 @@ def test_consumer_photo_checks_printed_serial(
     })
     assert response.status_code == 200
     if error:
+        assert "Показание не отправлено" in response.content.decode()
         assert error in response.content.decode()
         assert not consumer.meter_readings.exists()
         assert not settings.MEDIA_ROOT.exists()
     else:
         assert consumer.meter_readings.get().status == MeterReading.Status.CONFIRMED
+        assert "Показание отправлено" in response.content.decode()
+
+
+def test_photo_form_shows_all_reasons_for_failed_submission(client, consumer_with_meter):
+    user, consumer, meter = consumer_with_meter
+    client.force_login(user)
+    response = client.post(reverse("my_photo_reading_create"), {
+        "meter": meter.pk, "reading_date": "1900-10-01",
+    })
+    html = response.content.decode()
+    assert "Показание не отправлено" in html
+    assert "раньше даты установки прибора" in html
+    assert "Фотография счётчика" in html
+    assert set(response.context["form"].errors) == {"reading_date", "photo"}
+    assert not consumer.meter_readings.exists()
 
 
 @pytest.mark.parametrize(("reading_date", "error"), [

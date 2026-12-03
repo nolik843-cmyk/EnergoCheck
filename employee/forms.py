@@ -7,7 +7,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
 from consumers.models import Consumer, Contract, Meter, SupplyObject
-from consumers.services import MIN_READING_DATE
+from consumers.services import MIN_READING_DATE, validate_reading_date
 
 User = get_user_model()
 
@@ -240,6 +240,16 @@ class PhotoReadingForm(forms.Form):
         super().__init__(*args, **kwargs)
         if meters is not None:
             self.fields["meter"].queryset = meters
+
+    def clean(self):
+        cleaned = super().clean()
+        reading_date = cleaned.get("reading_date")
+        if reading_date is not None:
+            try:
+                validate_reading_date(reading_date, cleaned.get("meter"))
+            except ValidationError as error:
+                self.add_error("reading_date", error)
+        return cleaned
 
 
 class SupplyObjectForm(forms.ModelForm):
