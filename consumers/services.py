@@ -17,17 +17,17 @@ from PIL import Image, UnidentifiedImageError
 from integrations.meter_ocr import MeterReadingRecognizer
 from integrations.meter_ocr.base import RecognitionResult
 from integrations.meter_ocr.uploads import recognize_upload
+from core.date_validation import MIN_BUSINESS_DATE, validate_not_future_date
 
 from .models import Consumer, Contract, Meter, MeterReading, SupplyObject
 
 
-MIN_READING_DATE = date(1900, 1, 1)
+MIN_READING_DATE = MIN_BUSINESS_DATE
 
 
 def validate_reading_date(reading_date: date | str, meter: Meter | None) -> None:
     reading_date = date.fromisoformat(reading_date) if isinstance(reading_date, str) else reading_date
-    if reading_date < MIN_READING_DATE:
-        raise ValidationError("Дата показания должна быть не раньше 1 января 1900 года.")
+    validate_not_future_date(reading_date)
     if meter is not None:
         installed = meter.install_date
         installed = date.fromisoformat(installed) if isinstance(installed, str) else installed
@@ -76,6 +76,7 @@ def create_meter_reading(
     reading_date: date,
     value: Decimal,
 ) -> MeterReading:
+    validate_not_future_date(reading_date)
     return MeterReading.objects.create(
         consumer=consumer,
         reading_date=reading_date,
@@ -249,6 +250,7 @@ def import_camera_photo(
     recognizer: MeterReadingRecognizer,
     confidence_threshold: Decimal | None = None,
 ) -> MeterReading | None:
+    validate_reading_date(reading_date, meter)
     content = image_path.read_bytes()
     checksum = hashlib.sha256(content).hexdigest()
     existing = MeterReading.objects.filter(photo_checksum=checksum).first()
