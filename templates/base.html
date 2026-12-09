@@ -47,12 +47,5 @@
     {% endif %}
 
     {% block content %}{% endblock %}
-    {% if user.is_authenticated and request.resolver_match.url_name != 'exception_guide' %}
-      <a href="{% url 'exception_guide' %}"
-         class="btn btn-primary position-fixed bottom-0 start-0 m-3 z-3 rounded-circle d-inline-flex align-items-center justify-content-center fs-4 shadow"
-         style="width: 3rem; height: 3rem;"
-         aria-label="Исключения. Инструкция для демонстрации"
-         title="Исключения">?</a>
-    {% endif %}
   </body>
 </html>
