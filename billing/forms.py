@@ -3,6 +3,7 @@ from decimal import Decimal
 from django import forms
 
 from consumers.models import Contract
+from core.date_validation import date_input_attrs, validate_business_date, validate_not_future_date
 
 from .models import Invoice, Payment, Tariff
 
@@ -29,13 +30,16 @@ class InvoiceCreateForm(forms.ModelForm):
             "billing_period": forms.TextInput(attrs={"class": "form-control"}),
             "previous_reading": forms.NumberInput(attrs={"class": "form-control", "step": "0.001"}),
             "current_reading": forms.NumberInput(attrs={"class": "form-control", "step": "0.001"}),
-            "due_date": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+            "due_date": forms.DateInput(attrs=date_input_attrs()),
         }
 
     def clean(self):
         cleaned_data = super().clean()
         previous = cleaned_data.get("previous_reading")
         current = cleaned_data.get("current_reading")
+        due = cleaned_data.get("due_date")
+        if due:
+            validate_business_date(due)
         if previous is not None and current is not None and current < previous:
             raise forms.ValidationError("Текущее показание не может быть меньше предыдущего.")
         return cleaned_data
@@ -71,8 +75,8 @@ class TariffForm(forms.ModelForm):
         widgets = {
             "name": forms.TextInput(attrs={"class": "form-control"}),
             "price_per_kwh": forms.NumberInput(attrs={"class": "form-control", "step": "0.0001"}),
-            "valid_from": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
-            "valid_to": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+            "valid_from": forms.DateInput(attrs=date_input_attrs()),
+            "valid_to": forms.DateInput(attrs=date_input_attrs()),
             "is_active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }
 
@@ -80,6 +84,10 @@ class TariffForm(forms.ModelForm):
         cleaned_data = super().clean()
         valid_from = cleaned_data.get("valid_from")
         valid_to = cleaned_data.get("valid_to")
+        if valid_from:
+            validate_business_date(valid_from)
+        if valid_to:
+            validate_business_date(valid_to)
         if valid_from and valid_to and valid_to < valid_from:
             raise forms.ValidationError("Дата окончания тарифа не может быть раньше даты начала.")
         return cleaned_data
@@ -93,7 +101,7 @@ class InvoiceGenerationForm(forms.Form):
     )
     period_start = forms.DateField(
         label="Начало периода",
-        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+        widget=forms.DateInput(attrs=date_input_attrs(allow_future=False)),
     )
     period_end = forms.DateField(
         label="Конец периода",
@@ -115,6 +123,12 @@ class InvoiceGenerationForm(forms.Form):
         start = cleaned.get("period_start")
         end = cleaned.get("period_end")
         due = cleaned.get("due_date")
+        if start:
+            validate_not_future_date(start)
+        if end:
+            validate_not_future_date(end)
+        if due:
+            validate_business_date(due)
         if start and end and end < start:
             raise forms.ValidationError("Конец периода не может быть раньше начала.")
         if end and due and due < end:
@@ -136,6 +150,10 @@ class ReconciliationForm(forms.Form):
         cleaned = super().clean()
         date_from = cleaned.get("date_from")
         date_to = cleaned.get("date_to")
+        if date_from:
+            validate_not_future_date(date_from)
+        if date_to:
+            validate_not_future_date(date_to)
         if date_from and date_to and date_to < date_from:
             raise forms.ValidationError("Конечная дата не может быть раньше начальной.")
         return cleaned
