@@ -105,11 +105,11 @@ class InvoiceGenerationForm(forms.Form):
     )
     period_end = forms.DateField(
         label="Конец периода",
-        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+        widget=forms.DateInput(attrs=date_input_attrs(allow_future=False)),
     )
     due_date = forms.DateField(
         label="Оплатить до",
-        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+        widget=forms.DateInput(attrs=date_input_attrs()),
     )
     tariff = forms.ModelChoiceField(
         queryset=Tariff.objects.filter(is_active=True),
@@ -139,11 +139,11 @@ class InvoiceGenerationForm(forms.Form):
 class ReconciliationForm(forms.Form):
     date_from = forms.DateField(
         label="С",
-        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+        widget=forms.DateInput(attrs=date_input_attrs(allow_future=False)),
     )
     date_to = forms.DateField(
         label="По",
-        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+        widget=forms.DateInput(attrs=date_input_attrs(allow_future=False)),
     )
 
     def clean(self):
