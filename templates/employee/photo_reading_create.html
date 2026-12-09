@@ -19,7 +19,11 @@
           {% if result %}
             <div class="alert {% if result.status == 'CONFIRMED' %}alert-success{% else %}alert-warning{% endif %} mt-4">
               <strong>Результат:</strong> {{ result.recognized_value|default:"Не распознано" }} кВт·ч
-              <br />Уверенность: {{ result.recognition_confidence }}
+              {% if result.recognition_confidence %}
+                <br>Уверенность: {{ result.recognition_confidence }}
+              {% elif result.recognized_value != None %}
+                <br>Уверенность: нет оценки EasyOCR
+              {% endif %}
               {% if result.status == 'PENDING_REVIEW' %}
                 <br />Показание отправлено сотруднику на проверку.
               {% endif %}

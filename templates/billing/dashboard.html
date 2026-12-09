@@ -10,7 +10,11 @@
       <p class="text-muted mb-0">Счета, платежи и статусы оплаты</p>
     </div>
     <a href="/" class="btn btn-outline-secondary">На главную</a>
-    <a href="{% url 'tariff_create' %}" class="btn btn-outline-primary">Новый тариф</a>
+    <div class="d-flex gap-2">
+      <a href="{% url 'invoice_generate' %}" class="btn btn-primary">Автоматическое начисление</a>
+      <a href="{% url 'invoice_create' %}" class="btn btn-outline-primary">Ручной счёт</a>
+      <a href="{% url 'tariff_create' %}" class="btn btn-outline-primary">Новый тариф</a>
+    </div>
   </div>
 
   <div class="table-responsive">
@@ -22,6 +26,7 @@
           <th>Потребление</th>
           <th>Сумма</th>
           <th>Статус</th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
@@ -36,10 +41,13 @@
                 <span class="badge text-bg-success">Оплачен</span>
               {% elif invoice.status == 'OVERDUE' %}
                 <span class="badge text-bg-danger">Просрочен</span>
+              {% elif invoice.status == 'PARTIALLY_PAID' %}
+                <span class="badge text-bg-info text-dark">Частично оплачен</span>
               {% else %}
-                <span class="badge text-bg-warning text-dark">Выставлен</span>
+                <span class="badge text-bg-warning text-dark">{{ invoice.get_status_display }}</span>
               {% endif %}
             </td>
+            <td><a href="{% url 'invoice_pdf' invoice.pk %}" class="btn btn-sm btn-outline-secondary">PDF</a></td>
           </tr>
         {% endfor %}
       </tbody>

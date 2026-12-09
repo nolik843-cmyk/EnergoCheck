@@ -11,7 +11,11 @@ class FakeMeterReadingRecognizer:
         self.value = value
         self.confidence = confidence
 
-    def recognize(self, image_path: Path) -> RecognitionResult:
+    def recognize(
+        self,
+        image_path: Path,
+        previous_value: Decimal | None = None,
+    ) -> RecognitionResult:
         return RecognitionResult(
             value=self.value,
             confidence=self.confidence,

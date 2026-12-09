@@ -3,6 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 
@@ -22,6 +23,7 @@ class Consumer(models.Model):
     account_number = models.CharField(max_length=30, unique=True)
     full_name = models.CharField(max_length=200)
     address = models.CharField(max_length=255)
+    phone = models.CharField(max_length=32, blank=True)
     contract_number = models.CharField(max_length=50, unique=True)
     tariff_rate = models.DecimalField(
         max_digits=10,
@@ -86,6 +88,14 @@ class Contract(models.Model):
         verbose_name = "Договор"
         verbose_name_plural = "Договоры"
 
+    def clean(self):
+        super().clean()
+        if self.supply_object_id and self.consumer_id:
+            if self.supply_object.consumer_id != self.consumer_id:
+                raise ValidationError({"supply_object": "Объект принадлежит другому потребителю."})
+        if self.end_date and self.start_date and self.end_date < self.start_date:
+            raise ValidationError({"end_date": "Дата завершения раньше даты начала договора."})
+
     def __str__(self) -> str:
         return self.number
 
@@ -123,6 +133,16 @@ class Meter(models.Model):
         verbose_name = "Прибор учета"
         verbose_name_plural = "Приборы учета"
 
+    def clean(self):
+        super().clean()
+        if self.multiplier is not None and self.multiplier <= 0:
+            raise ValidationError({"multiplier": "Коэффициент прибора должен быть больше нуля."})
+        if self.replaced_by_id and self.replaced_by_id == self.pk:
+            raise ValidationError({"replaced_by": "Прибор нельзя заменить самим собой."})
+        if self.replaced_by_id and self.supply_object_id:
+            if self.replaced_by.supply_object_id != self.supply_object_id:
+                raise ValidationError({"replaced_by": "Новый прибор должен относиться к тому же объекту."})
+
     def __str__(self) -> str:
         return self.serial_number
 
@@ -143,6 +163,13 @@ class MeterReading(models.Model):
         verbose_name = "Показание"
         verbose_name_plural = "Показания"
         ordering = ["-reading_date"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["consumer", "meter", "reading_date", "value"],
+                condition=models.Q(meter__isnull=False, status="CONFIRMED"),
+                name="unique_confirmed_reading_for_meter",
+            ),
+        ]
 
     consumer = models.ForeignKey(
         Consumer,
@@ -224,3 +251,13 @@ class ConsumptionAnomaly(models.Model):
 
     def __str__(self) -> str:
         return f"{self.consumer.full_name} / {self.period} / {self.anomaly_score}"
+
+
+class ReadingCorrection(models.Model):
+    anomaly = models.ForeignKey(ConsumptionAnomaly, on_delete=models.CASCADE, related_name="corrections")
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    previous_value = models.DecimalField(max_digits=12, decimal_places=3)
+    corrected_value = models.DecimalField(max_digits=12, decimal_places=3)
+    reason = models.TextField()
+    ml_rechecked = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)

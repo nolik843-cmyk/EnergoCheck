@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}Проверка OCR{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+  <header class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+      <h1 class="h3 mb-1">Проверка OCR</h1>
+      <p class="text-body-secondary mb-0">Тестовое распознавание без сохранения показания.</p>
+    </div>
+    <a href="{% url 'employee_dashboard' %}" class="btn btn-outline-secondary">Панель сотрудника</a>
+  </header>
+  <div class="row g-3">
+    <section class="col-lg-5">
+      <form class="card card-body border-0 shadow-sm" method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="btn btn-primary align-self-start">Распознать</button>
+      </form>
+    </section>
+    {% if result %}
+      <section class="col-lg-7">
+        <div class="card card-body border-0 shadow-sm">
+          <h2 class="h5">Результат проверки</h2>
+          <dl class="row mb-2">
+            <dt class="col-sm-6">Распознанное показание</dt>
+            <dd class="col-sm-6">{% if result.value != None %}{{ result.value|floatformat:"-3" }} кВт·ч{% else %}Не распознано{% endif %}</dd>
+            <dt class="col-sm-6">Уверенность OCR</dt>
+            <dd class="col-sm-6">{% if confidence_percent != None %}{{ confidence_percent|floatformat:"2" }}%{% else %}Нет оценки EasyOCR{% endif %}</dd>
+            <dt class="col-sm-6">Порог автоподтверждения</dt>
+            <dd class="col-sm-6">{{ threshold_percent|floatformat:"-2" }}%</dd>
+            {% if meter %}
+              <dt class="col-sm-6">Предыдущее значение</dt>
+              <dd class="col-sm-6">{{ previous_value|floatformat:"-3" }} кВт·ч · {{ meter.serial_number }}</dd>
+            {% endif %}
+          </dl>
+          <p>
+            {% if automatic %}
+              <span class="badge text-bg-success">Автоподтверждение при отправке</span>
+            {% else %}
+              <span class="badge text-bg-warning">Ручная проверка при отправке</span>
+            {% endif %}
+          </p>
+          {% if result.diagnostic %}<p>{{ result.diagnostic }}</p>{% endif %}
+          <img class="img-fluid rounded" src="data:image/jpeg;base64,{{ preview }}" alt="Фотография, использованная для проверки OCR">
+        </div>
+      </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

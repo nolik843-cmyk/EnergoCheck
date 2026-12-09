@@ -4,12 +4,15 @@ from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db.models import Sum
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 
 from billing.models import Invoice, Payment
 from consumers.models import Consumer
+from consumers.services import get_confirmed_readings, get_readings_pending_review
 from notifications.models import Notification
+
+from .employee_dashboard import CREATE_ACTIONS, SECTION_ACTIONS
 
 
 @login_required
@@ -51,6 +54,10 @@ def employee_dashboard(request: HttpRequest) -> HttpResponse:
             "title": "Панель сотрудника",
             "consumers": consumers,
             "unpaid_invoices": unpaid_invoices,
+            "pending_readings_count": get_readings_pending_review().count(),
+            "action_groups": (("Создание", CREATE_ACTIONS), ("Разделы", SECTION_ACTIONS)),
+            "dashboard_actions": CREATE_ACTIONS + SECTION_ACTIONS,
+            "default_action": "meter_create",
         },
     )
 
@@ -58,9 +65,12 @@ def employee_dashboard(request: HttpRequest) -> HttpResponse:
 @login_required
 @user_passes_test(lambda user: user.is_consumer)
 def consumer_dashboard(request: HttpRequest) -> HttpResponse:
-    consumer = request.user.consumer_profile
+    try:
+        consumer = request.user.consumer_profile
+    except Consumer.DoesNotExist as exc:
+        raise Http404("Для этой учётной записи не найден лицевой счёт.") from exc
     invoices = consumer.invoices.select_related("contract").order_by("-issued_at")[:5]
-    readings = consumer.meter_readings.select_related("meter").order_by("-reading_date")[:5]
+    readings = get_confirmed_readings(consumer)[:5]
     notifications = request.user.notifications.order_by("-created_at")[:5]
     return render(
         request,
