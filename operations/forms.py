@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from django import forms
 
+from core.date_validation import date_input_attrs, validate_business_date
+
 from .models import ConnectionApplication, NetworkObject, Repair
 
 
@@ -43,8 +45,8 @@ class RepairForm(forms.ModelForm):
             "network_object": forms.Select(attrs={"class": "form-select"}),
             "title": forms.TextInput(attrs={"class": "form-control"}),
             "description": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
-            "planned_start": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
-            "planned_end": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+            "planned_start": forms.DateInput(attrs=date_input_attrs()),
+            "planned_end": forms.DateInput(attrs=date_input_attrs()),
             "priority": forms.Select(attrs={"class": "form-select"}),
             "responsible": forms.TextInput(attrs={"class": "form-control"}),
         }
@@ -53,6 +55,10 @@ class RepairForm(forms.ModelForm):
         cleaned = super().clean()
         start = cleaned.get("planned_start")
         end = cleaned.get("planned_end")
+        if start:
+            validate_business_date(start)
+        if end:
+            validate_business_date(end)
         if start and end and end < start:
             raise forms.ValidationError("Дата окончания ремонта не может быть раньше начала.")
         return cleaned
