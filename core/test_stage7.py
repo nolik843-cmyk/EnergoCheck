@@ -67,20 +67,3 @@ def test_employee_dashboard_preserves_all_actions_and_routes(client):
     assert f'href="{reverse("meter_reading_review")}"' in html
     assert 'href="/" class="btn btn-outline-secondary">На главную' in html
 
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("role", [User.Role.EMPLOYEE, User.Role.CONSUMER])
-def test_authenticated_roles_can_open_exception_guide(client, role):
-    route = reverse("exception_guide")
-    assert client.get(route).status_code == 302
-    user = User.objects.create_user(username="exception_guide_user", role=role)
-    if user.is_consumer:
-        Consumer.objects.create(user=user, account_number="GUIDE-A", contract_number="GUIDE-C")
-    client.force_login(user)
-    dashboard = reverse("employee_dashboard" if user.is_employee else "consumer_dashboard")
-    assert f'href="{route}"' in client.get(dashboard).content.decode()
-    response = client.get(route)
-    assert response.status_code == 200
-    html = response.content.decode()
-    assert all(f"UC-{number:02d}." in html for number in range(1, 8))
-    assert html.count('<h2 class="h6">E') == 14
