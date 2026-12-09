@@ -16,11 +16,6 @@ from .employee_dashboard import CREATE_ACTIONS, SECTION_ACTIONS
 
 
 @login_required
-def exception_guide(request: HttpRequest) -> HttpResponse:
-    return render(request, "exception_guide.html")
-
-
-@login_required
 def home(request: HttpRequest) -> HttpResponse:
     if request.user.is_consumer:
         return redirect("consumer_dashboard")
