@@ -7,7 +7,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
 from consumers.models import Consumer, Contract, Meter, SupplyObject
-from consumers.services import MIN_READING_DATE, validate_reading_date
+from consumers.services import validate_reading_date
+from core.date_validation import date_input_attrs, validate_business_date, validate_not_future_date
 
 User = get_user_model()
 
@@ -205,7 +206,7 @@ class MeterReadingForm(forms.Form):
     )
     reading_date = forms.DateField(
         label="Дата показания",
-        widget=forms.DateInput(attrs={"class": "form-control", "type": "date", "min": MIN_READING_DATE.isoformat()})
+        widget=forms.DateInput(attrs=date_input_attrs(allow_future=False))
     )
     value = forms.DecimalField(
         label="Показание, кВт·ч",
@@ -229,7 +230,7 @@ class PhotoReadingForm(forms.Form):
     )
     reading_date = forms.DateField(
         label="Дата показания",
-        widget=forms.DateInput(attrs={"class": "form-control", "type": "date", "min": MIN_READING_DATE.isoformat()}),
+        widget=forms.DateInput(attrs=date_input_attrs(allow_future=False)),
     )
     photo = forms.ImageField(
         label="Фотография счётчика",
@@ -290,8 +291,8 @@ class ContractForm(forms.ModelForm):
             "consumer": forms.Select(attrs={"class": "form-select"}),
             "supply_object": forms.Select(attrs={"class": "form-select"}),
             "number": forms.TextInput(attrs={"class": "form-control"}),
-            "start_date": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
-            "end_date": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+            "start_date": forms.DateInput(attrs=date_input_attrs()),
+            "end_date": forms.DateInput(attrs=date_input_attrs()),
             "status": forms.Select(attrs={"class": "form-select"}),
         }
 
@@ -305,6 +306,10 @@ class ContractForm(forms.ModelForm):
             )
         start_date = cleaned_data.get("start_date")
         end_date = cleaned_data.get("end_date")
+        if start_date:
+            validate_business_date(start_date)
+        if end_date:
+            validate_business_date(end_date)
         if start_date and end_date and end_date < start_date:
             raise forms.ValidationError("Дата окончания договора не может быть раньше начала.")
         return cleaned_data
@@ -340,7 +345,7 @@ class MeterForm(forms.ModelForm):
             "serial_number": forms.TextInput(attrs={"class": "form-control"}),
             "model_name": forms.TextInput(attrs={"class": "form-control"}),
             "meter_type": forms.TextInput(attrs={"class": "form-control"}),
-            "install_date": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+            "install_date": forms.DateInput(attrs=date_input_attrs(allow_future=False)),
             "commissioning_reading": forms.NumberInput(
                 attrs={"class": "form-control", "step": "0.001"}
             ),
@@ -348,6 +353,11 @@ class MeterForm(forms.ModelForm):
             "phase_count": forms.NumberInput(attrs={"class": "form-control", "min": 1}),
             "status": forms.Select(attrs={"class": "form-select"}),
         }
+
+    def clean_install_date(self):
+        value = self.cleaned_data["install_date"]
+        validate_not_future_date(value)
+        return value
 
     def clean_multiplier(self):
         value = self.cleaned_data["multiplier"]
