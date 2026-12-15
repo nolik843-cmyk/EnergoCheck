@@ -8,6 +8,8 @@ import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -69,6 +71,54 @@ def parse_document(html):
 
 def clean_text(text):
     return " ".join(text.split())
+
+
+def form_errors(form, fields, files):
+    values = dict(fields)
+    values.update(files)
+    labels = {node.attrs["for"]: clean_text(node.text()) for node in form.walk()
+              if node.tag == "label" and "for" in node.attrs}
+    errors = []
+    for node in form.walk():
+        attrs = node.attrs
+        name = attrs.get("name")
+        kind = attrs.get("type", "text").lower()
+        if node.tag not in {"input", "select", "textarea"} or not name or kind in {"hidden", "submit", "button"}:
+            continue
+        if "disabled" in attrs or "readonly" in attrs:
+            continue
+        label = labels.get(attrs.get("id"), name).rstrip(":")
+        value = values.get(name, "").strip()
+        if not value:
+            if "required" in attrs:
+                errors.append(f"{label}. Заполните поле.")
+            continue
+        if kind == "date":
+            try:
+                if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+                    raise ValueError
+                parsed = date.fromisoformat(value)
+            except ValueError:
+                errors.append(f"{label}. Укажите существующую дату в формате ГГГГ-ММ-ДД.")
+                continue
+            minimum = attrs.get("min")
+            maximum = attrs.get("max")
+            if minimum and parsed.isoformat() < minimum:
+                errors.append(f"{label}. Дата должна быть не раньше {minimum}.")
+            if maximum and parsed.isoformat() > maximum:
+                errors.append(f"{label}. Дата должна быть не позже {maximum}.")
+        elif kind == "number":
+            try:
+                number = Decimal(value.replace(",", "."))
+                if not number.is_finite():
+                    raise InvalidOperation
+                if "min" in attrs and number < Decimal(attrs["min"]):
+                    errors.append(f"{label}. Введите число не меньше {attrs['min']}.")
+                if "max" in attrs and number > Decimal(attrs["max"]):
+                    errors.append(f"{label}. Введите число не больше {attrs['max']}.")
+            except InvalidOperation:
+                errors.append(f"{label}. Введите число.")
+    return errors
 
 
 def local_url(base, current, target):

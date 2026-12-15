@@ -12,9 +12,9 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 if __package__:
-    from .workspace_protocol import Node, clean_text, fetch_page, form_request, local_url, parse_document
+    from .workspace_protocol import Node, clean_text, fetch_page, form_errors, form_request, local_url, parse_document
 else:
-    from workspace_protocol import Node, clean_text, fetch_page, form_request, local_url, parse_document
+    from workspace_protocol import Node, clean_text, fetch_page, form_errors, form_request, local_url, parse_document
 
 BG = "#f8f9fa"
 WHITE = "#ffffff"
@@ -234,8 +234,15 @@ class Workspace(ttk.Frame):
         if tag in SKIP or "hidden" in attrs or "d-none" in classes:
             return
         if tag == "form":
+            if urllib.parse.urlsplit(attrs.get("action", "")).path.rstrip("/") == "/accounts/logout":
+                return
             self.render_form(parent, node, wrap)
             return
+        if "d-flex" in classes:
+            children = [child for child in node.children if isinstance(child, Node)]
+            if children and all(self.is_action(child) for child in children):
+                self.render_actions(parent, children, state)
+                return
         if tag in ("input", "textarea", "select", "button") and state is not None:
             self.control(parent, node, state)
             return
@@ -244,7 +251,9 @@ class Workspace(ttk.Frame):
             text = clean_text(node.text()) or next((n.attrs.get("alt", "") for n in node.walk() if n.tag == "img"), "") or "Открыть"
             if target and not target.startswith("#"):
                 style = "Primary.TButton" if "btn-primary" in classes or "btn-success" in classes else "TButton"
-                ttk.Button(parent, text=text, style=style, command=lambda href=target: self.navigate(href)).pack(anchor="w", fill="x" if wrap < 250 else "none", pady=3)
+                button = ttk.Button(parent, text=text, style=style, command=lambda href=target: self.navigate(href))
+                if not getattr(parent, "action_row", False):
+                    button.pack(anchor="w", fill="x" if wrap < 250 else "none", pady=3)
             return
         if tag == "img":
             source = attrs.get("src", "")
@@ -321,11 +330,47 @@ class Workspace(ttk.Frame):
                     self.render_children(frame, cell.children, wrap=wrap * span)
                 col += span
 
+    @staticmethod
+    def is_action(node):
+        return (node.tag == "a" and "btn" in node.attrs.get("class", "").split()
+                or node.tag == "button" and node.attrs.get("type", "submit") == "submit")
+
+    def render_actions(self, parent, nodes, state=None):
+        row = ttk.Frame(parent)
+        row.action_row = True
+        row.pack(fill="x", pady=(5, 2))
+        for node in nodes:
+            self.render_node(row, node, state)
+
+        def reflow(event):
+            column = line = used = 0
+            available = min(event.width, max(self.canvas.winfo_width() - 42, 1))
+            for button in row.winfo_children():
+                width = button.winfo_reqwidth() + 8
+                if used and used + width > available:
+                    line += 1
+                    column = used = 0
+                button.grid(row=line, column=column, sticky="w", padx=(0, 8), pady=3)
+                used += width
+                column += 1
+
+        row.bind("<Configure>", reflow)
+        # Map the first row so Tk has a requested height before reflow.
+        for i, button in enumerate(row.winfo_children()):
+            button.grid(row=0, column=i, sticky="w", padx=(0, 8), pady=3)
+
     def render_form(self, parent, node, wrap):
-        state = {"values": [], "files": [], "buttons": 0, "node": node}
         panel = tk.Frame(parent, bg=WHITE, highlightbackground="#dee2e6", highlightthickness=1, padx=12, pady=10)
         panel.pack(fill="x", pady=5)
-        self.render_children(panel, node.children, state, wrap)
+        error_box = tk.Frame(panel, bg="#f8d7da", padx=10, pady=6)
+        state = {"values": [], "files": [], "buttons": 0, "node": node, "error_box": error_box}
+        children = [child for child in node.children if not isinstance(child, str) or child.strip()]
+        actions = []
+        while children and isinstance(children[-1], Node) and self.is_action(children[-1]):
+            actions.insert(0, children.pop())
+        self.render_children(panel, children, state, wrap)
+        if actions:
+            self.render_actions(panel, actions, state)
         if not state["buttons"]:
             ttk.Button(panel, text="Отправить", style="Primary.TButton",
                        command=lambda: self.submit(state)).pack(anchor="w", pady=5)
@@ -341,8 +386,10 @@ class Workspace(ttk.Frame):
                 return
             state["buttons"] += 1
             text = clean_text(node.text()) or attrs.get("value", "") or "Отправить"
-            ttk.Button(parent, text=text, style="Primary.TButton",
-                       command=lambda: self.submit(state, (name, attrs.get("value", "")) if name else None)).pack(anchor="w", pady=5)
+            button = ttk.Button(parent, text=text, style="Primary.TButton",
+                                command=lambda: self.submit(state, (name, attrs.get("value", "")) if name else None))
+            if not getattr(parent, "action_row", False):
+                button.pack(anchor="w", pady=5)
             return
         if not name:
             return
@@ -374,13 +421,17 @@ class Workspace(ttk.Frame):
             return
         if kind == "file":
             variable = tk.StringVar()
+            display_name = tk.StringVar(value="Файл не выбран")
             def pick():
                 filename = filedialog.askopenfilename(parent=self, title="Выберите фотографию",
                     filetypes=[("Изображения", "*.png *.jpg *.jpeg *.webp *.bmp"), ("Все файлы", "*.*")])
                 if filename:
                     variable.set(filename)
-            ttk.Button(parent, text="Выбрать файл…", command=pick).pack(anchor="w", pady=4)
-            ttk.Label(parent, textvariable=variable, wraplength=400).pack(anchor="w")
+                    display_name.set(Path(filename).name)
+            picker = ttk.Frame(parent)
+            picker.pack(fill="x", pady=4)
+            ttk.Button(picker, text="Выбрать файл…", command=pick).pack(side="left")
+            ttk.Label(picker, textvariable=display_name, wraplength=270).pack(side="left", padx=8)
             state["files"].append((name, variable.get))
             return
         if attrs.get("placeholder"):
@@ -407,6 +458,18 @@ class Workspace(ttk.Frame):
             url = local_url(self.base, self.current, node.attrs.get("action") or self.current)
             fields = [(name, value) for name, getter in state["values"] if (value := getter()) is not None]
             files = [(name, value) for name, getter in state["files"] if (value := getter())]
+            errors = form_errors(node, fields, files)
+            alert = state["error_box"]
+            for child in alert.winfo_children():
+                child.destroy()
+            alert.pack_forget()
+            if errors:
+                self.label(alert, "Форма не отправлена", bold=True, color="#842029")
+                for error in errors:
+                    self.label(alert, error, color="#842029", wrap=480)
+                alert.pack(fill="x", pady=(0, 8), before=alert.master.pack_slaves()[0])
+                self.canvas.yview_moveto(0)
+                return
             if button:
                 fields.append(button)
             self.run(form_request(url, node.attrs.get("method", "get"), fields, files))
