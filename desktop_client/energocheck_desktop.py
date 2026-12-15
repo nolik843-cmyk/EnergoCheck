@@ -3,11 +3,11 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
-import webbrowser
-from datetime import date
 from http.cookiejar import CookieJar
 import tkinter as tk
 from tkinter import messagebox, ttk
+
+from workspace import Workspace
 
 
 class ApiError(Exception):
@@ -101,7 +101,7 @@ class EnergoCheckDesktop(tk.Tk):
         self.password_var = tk.StringVar()
         self.status_var = tk.StringVar(value="")
         self.api: DesktopApi | None = None
-        self.dashboard_data: dict = {}
+        self.role = ""
 
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
@@ -233,7 +233,8 @@ class EnergoCheckDesktop(tk.Tk):
         self.update_idletasks()
         try:
             self.api = DesktopApi(self.server_var.get().strip())
-            self.api.login(self.username_var.get().strip(), self.password_var.get())
+            result = self.api.login(self.username_var.get().strip(), self.password_var.get())
+            self.role = result['role']
             self.password_var.set("")
             self.status_var.set("")
             self.show_dashboard()
@@ -244,249 +245,16 @@ class EnergoCheckDesktop(tk.Tk):
     def show_dashboard(self):
         if self.api is None:
             return
-        try:
-            self.dashboard_data = self.api.dashboard()
-        except ApiError as error:
-            messagebox.showerror("EnergoCheck", str(error))
-            self.show_login()
-            return
-
         self.clear()
-        role = self.dashboard_data.get("role")
-        if role == "CONSUMER":
-            self.show_consumer_dashboard()
-        elif role == "EMPLOYEE":
-            self.show_employee_dashboard()
-        else:
-            messagebox.showerror("EnergoCheck", "Неизвестная роль пользователя.")
-            self.show_login()
+        workspace = Workspace(self, self.api, self.role)
+        workspace.grid(row=0, column=0, sticky="nsew")
+        workspace.navigate("/")
 
-    def header(self, parent, title: str, subtitle: str):
-        nav = tk.Frame(parent, bg="#212529")
-        nav.pack(fill="x", pady=(0, 22))
-        tk.Label(nav, text="EnergoCheck", bg="#212529", fg="white", font=("Segoe UI", 16, "bold")).pack(side="left", padx=18, pady=14)
-        tk.Label(nav, text="Desktop  •  Общая база данных", bg="#212529", fg="#ced4da").pack(side="right", padx=18)
-        top = ttk.Frame(parent)
-        top.pack(fill="x", pady=(0, 18))
-        left = ttk.Frame(top)
-        left.pack(side="left", fill="x", expand=True)
-        ttk.Label(left, text=title, font=("Segoe UI", 22, "bold")).pack(anchor="w")
-        ttk.Label(left, text=subtitle).pack(anchor="w")
-
-        ttk.Button(top, text="Обновить", command=self.show_dashboard).pack(
-            side="right", padx=4
-        )
-        ttk.Button(top, text="Открыть web-клиент", command=self.open_web).pack(
-            side="right", padx=4
-        )
-        ttk.Button(top, text="Выйти", command=self.do_logout).pack(
-            side="right", padx=4
-        )
-
-    def show_consumer_dashboard(self):
-        data = self.dashboard_data
-        consumer = data["consumer"]
-
-        root = ttk.Frame(self, padding=24)
-        root.grid(row=0, column=0, sticky="nsew")
-        self.header(
-            root,
-            "Кабинет потребителя",
-            f'{consumer["full_name"]} · Лицевой счёт {consumer["account_number"]}',
-        )
-
-        info = ttk.LabelFrame(root, text="Данные потребителя", padding=14)
-        info.pack(fill="x", pady=(0, 14))
-        ttk.Label(
-            info,
-            text=(
-                f'Адрес: {consumer["address"]}\n'
-                f'Договор: {consumer["contract_number"]}\n'
-                f'Телефон: {consumer["phone"] or "не указан"}'
-            ),
-        ).pack(anchor="w")
-
-        actions = ttk.Frame(root)
-        actions.pack(fill="x", pady=(0, 14))
-        ttk.Button(
-            actions,
-            text="Передать показание",
-            style="Primary.TButton",
-            command=self.open_reading_dialog,
-        ).pack(side="left")
-
-        notebook = ttk.Notebook(root)
-        notebook.pack(fill="both", expand=True)
-
-        invoice_tab = ttk.Frame(notebook, padding=8)
-        reading_tab = ttk.Frame(notebook, padding=8)
-        notebook.add(invoice_tab, text="Счета")
-        notebook.add(reading_tab, text="Показания")
-
-        invoice_tree = ttk.Treeview(
-            invoice_tab,
-            columns=("period", "amount", "status", "due"),
-            show="headings",
-        )
-        for key, title, width in (
-            ("period", "Период", 130),
-            ("amount", "Сумма, ₽", 130),
-            ("status", "Статус", 180),
-            ("due", "Оплатить до", 140),
-        ):
-            invoice_tree.heading(key, text=title)
-            invoice_tree.column(key, width=width, anchor="center")
-        for invoice in data.get("invoices", []):
-            invoice_tree.insert(
-                "",
-                "end",
-                values=(
-                    invoice["period"],
-                    invoice["amount"],
-                    invoice["status"],
-                    invoice["due_date"],
-                ),
-            )
-        invoice_tree.pack(fill="both", expand=True)
-
-        reading_tree = ttk.Treeview(
-            reading_tab,
-            columns=("date", "meter", "value", "status"),
-            show="headings",
-        )
-        for key, title, width in (
-            ("date", "Дата", 140),
-            ("meter", "Прибор", 150),
-            ("value", "Показание, кВт·ч", 180),
-            ("status", "Статус", 180),
-        ):
-            reading_tree.heading(key, text=title)
-            reading_tree.column(key, width=width, anchor="center")
-        for reading in data.get("readings", []):
-            reading_tree.insert(
-                "",
-                "end",
-                values=(
-                    reading["date"],
-                    reading["meter"],
-                    reading["value"],
-                    reading["status"],
-                ),
-            )
-        reading_tree.pack(fill="both", expand=True)
-
-    def show_employee_dashboard(self):
-        employee = self.dashboard_data["employee"]
-        root = ttk.Frame(self, padding=24)
-        root.grid(row=0, column=0, sticky="nsew")
-        self.header(
-            root,
-            "Панель сотрудника",
-            f'Пользователь: {employee["username"]}',
-        )
-
-        cards = ttk.Frame(root)
-        cards.pack(fill="x", pady=20)
-        values = (
-            ("Активные потребители", employee["active_consumers"]),
-            ("Показания на проверке", employee["pending_readings"]),
-            ("Неоплаченные счета", employee["unpaid_invoices"]),
-        )
-        for index, (title, value) in enumerate(values):
-            card = ttk.LabelFrame(cards, text=title, padding=20)
-            card.grid(row=0, column=index, padx=8, sticky="nsew")
-            cards.columnconfigure(index, weight=1)
-            ttk.Label(card, text=str(value), font=("Segoe UI", 24, "bold")).pack()
-
-        ttk.Label(
-            root,
-            text=(
-                "Desktop-клиент использует тот же Django backend и ту же PostgreSQL, "
-                "что и web-клиент. Полные операции сотрудника доступны в web-интерфейсе."
-            ),
-            wraplength=800,
-        ).pack(anchor="w", pady=20)
-
-    def open_reading_dialog(self):
-        meters = self.dashboard_data.get("meters", [])
-        if not meters:
-            messagebox.showwarning(
-                "EnergoCheck",
-                "У потребителя нет активного прибора учёта.",
-            )
-            return
-
-        dialog = tk.Toplevel(self)
-        dialog.title("Передать показание")
-        dialog.geometry("570x340")
-        dialog.transient(self)
-        dialog.grab_set()
-
-        frame = ttk.Frame(dialog, padding=20)
-        frame.pack(fill="both", expand=True)
-        frame.columnconfigure(1, weight=1)
-
-        meter_values = [
-            f'{meter["serial_number"]} — {meter["model_name"] or "без модели"}'
-            for meter in meters
-        ]
-        meter_var = tk.StringVar(value=meter_values[0])
-        date_var = tk.StringVar(value=date.today().isoformat())
-        value_var = tk.StringVar()
-
-        ttk.Label(frame, text="Прибор").grid(row=0, column=0, sticky="w", pady=8)
-        combo = ttk.Combobox(
-            frame,
-            textvariable=meter_var,
-            values=meter_values,
-            state="readonly",
-        )
-        combo.grid(row=0, column=1, sticky="ew", pady=8)
-
-        ttk.Label(frame, text="Дата (ГГГГ-ММ-ДД)").grid(
-            row=1, column=0, sticky="w", pady=8
-        )
-        date_entry = ttk.Entry(frame, textvariable=date_var)
-        date_entry.grid(row=1, column=1, sticky="ew", pady=8)
-        self.bind_editing(date_entry)
-
-        ttk.Label(frame, text="Показание, кВт·ч").grid(
-            row=2, column=0, sticky="w", pady=8
-        )
-        value_entry = ttk.Entry(frame, textvariable=value_var)
-        value_entry.grid(row=2, column=1, sticky="ew", pady=8)
-        self.bind_editing(value_entry)
-
-        def submit():
-            if self.api is None:
-                return
-            try:
-                index = meter_values.index(meter_var.get())
-                result = self.api.submit_reading(
-                    meters[index]["id"],
-                    date_var.get().strip(),
-                    value_var.get().strip(),
-                )
-            except (ApiError, ValueError) as error:
-                messagebox.showerror("EnergoCheck", str(error), parent=dialog)
-                return
-
-            reading = result["reading"]
-            messagebox.showinfo(
-                "EnergoCheck",
-                f'Показание принято. Статус: {reading["status"]}.',
-                parent=dialog,
-            )
-            dialog.destroy()
-            self.show_dashboard()
-
-        ttk.Button(frame, text="Передать", style="Primary.TButton", command=submit).grid(
-            row=3, column=0, columnspan=2, sticky="ew", pady=(20, 0)
-        )
-
-    def open_web(self):
-        base_url = self.api.base_url if self.api else self.server_var.get().rstrip("/")
-        webbrowser.open(f"{base_url}/")
+    def session_expired(self):
+        self.api = None
+        self.password_var.set("")
+        self.status_var.set("Войдите снова: сеанс завершён.")
+        self.show_login()
 
     def do_logout(self):
         if self.api is not None:
@@ -495,6 +263,7 @@ class EnergoCheckDesktop(tk.Tk):
             except ApiError:
                 pass
         self.api = None
+        self.role = ""
         self.password_var.set("")
         self.status_var.set("")
         self.show_login()
