@@ -11,7 +11,7 @@ from django.urls import reverse
 from consumers.models import Consumer
 
 from .forms import InvoiceCreateForm, InvoiceGenerationForm, PaymentCreateForm, ReconciliationForm, TariffForm
-from .models import Invoice
+from .models import Invoice, Tariff
 from .documents import build_invoice_pdf, build_reconciliation_pdf
 from .services import (
     create_invoice_for_consumer,
@@ -34,7 +34,7 @@ def can_pay_invoice(user, invoice: Invoice) -> bool:
 @user_passes_test(is_employee)
 def billing_dashboard(request: HttpRequest) -> HttpResponse:
     invoices = Invoice.objects.select_related("consumer").all()
-    return render(request, "billing/dashboard.html", {"invoices": invoices, "title": "Биллинг"})
+    return render(request, "billing/dashboard.html", {"invoices": invoices, "tariffs": Tariff.objects.all(), "title": "Биллинг"})
 
 
 @login_required
@@ -173,3 +173,14 @@ def reconciliation_request_view(request: HttpRequest, consumer_id: int) -> HttpR
         "billing/reconciliation.html",
         {"form": form, "consumer": consumer, "title": "Акт сверки"},
     )
+
+
+@login_required
+@user_passes_test(is_employee)
+def tariff_edit_view(request: HttpRequest, pk: int) -> HttpResponse:
+    tariff = get_object_or_404(Tariff, pk=pk)
+    form = TariffForm(request.POST or None, instance=tariff)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        return redirect("billing_dashboard")
+    return render(request, "billing/tariff_create.html", {"form": form, "title": "Изменить тариф"})

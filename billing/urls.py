@@ -9,6 +9,7 @@ from .views import (
     reconciliation_pdf_view,
     reconciliation_request_view,
     tariff_create_view,
+    tariff_edit_view,
 )
 
 urlpatterns = [
@@ -19,5 +20,6 @@ urlpatterns = [
     path("reconciliation/<int:consumer_id>/", reconciliation_request_view, name="reconciliation_request"),
     path("reconciliation/<int:consumer_id>/pdf/", reconciliation_pdf_view, name="reconciliation_pdf"),
     path("tariffs/create/", tariff_create_view, name="tariff_create"),
+    path("tariffs/<int:pk>/edit/", tariff_edit_view, name="tariff_edit"),
     path("<int:invoice_id>/payment/create/", payment_create_view, name="payment_create"),
 ]

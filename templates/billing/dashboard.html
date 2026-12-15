@@ -47,11 +47,17 @@
                 <span class="badge text-bg-warning text-dark">{{ invoice.get_status_display }}</span>
               {% endif %}
             </td>
-            <td><a href="{% url 'invoice_pdf' invoice.pk %}" class="btn btn-sm btn-outline-secondary">PDF</a></td>
+            <td><a href="{% url 'invoice_pdf' invoice.pk %}" class="btn btn-sm btn-outline-secondary">PDF</a>
+              {% if invoice.status != 'PAID' %}<a href="{% url 'payment_create' invoice.pk %}" class="btn btn-sm btn-success">Оплатить (демо)</a>{% endif %}</td>
           </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  <h2 class="h5 mt-4">Тарифы</h2>
+  <div class="table-responsive"><table class="table table-striped align-middle">
+  <thead><tr><th>Название</th><th>Цена, ₽/кВт·ч</th><th>Действует с</th><th>Действует по</th><th>Активен</th><th>Действие</th></tr></thead>
+  <tbody>{% for tariff in tariffs %}<tr><td>{{ tariff.name }}</td><td>{{ tariff.price_per_kwh }}</td><td>{{ tariff.valid_from }}</td><td>{{ tariff.valid_to|default:"Без ограничения" }}</td><td>{{ tariff.is_active|yesno:"Да,Нет" }}</td><td><a class="btn btn-sm btn-outline-primary" href="{% url 'tariff_edit' tariff.pk %}">Изменить</a></td></tr>{% empty %}<tr><td colspan="6">Тарифов пока нет.</td></tr>{% endfor %}</tbody>
+  </table></div>
 </div>
 {% endblock %}
