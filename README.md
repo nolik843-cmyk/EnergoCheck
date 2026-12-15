@@ -30,6 +30,25 @@
 - pytest + pytest-django
 - Docker Compose
 
+## Клиентские приложения
+
+В EnergoCheck реализованы **два клиента одной информационной системы**:
+
+- **web-клиент** — Django Templates + Bootstrap, работающий в браузере;
+- **desktop-клиент** — отдельное приложение Python/Tkinter для Windows.
+
+Оба клиента обращаются к одному Django backend и работают с одной PostgreSQL. Desktop-клиент использует HTTP API и не подключается к базе напрямую, поэтому показание, переданное через desktop, сразу доступно в web-клиенте.
+
+Запуск desktop-клиента после запуска сервера:
+
+    desktop_client\start_desktop.bat
+
+или:
+
+    python desktop_client\energocheck_desktop.py
+
+По умолчанию desktop-клиент подключается к http://127.0.0.1:8000 и использует те же логины и пароли, что и web-клиент.
+
 ## Быстрый запуск через Docker
 
 1. Скопируйте настройки:
