@@ -109,7 +109,7 @@ class EnergoCheckDesktop(tk.Tk):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
         self.configure(background="#f8f9fa")
-        self.option_add("*Font", "Segoe UI 11")
+        self.option_add("*Font", "{Segoe UI} 11")
         self.setup_styles()
         self.show_login()
 
