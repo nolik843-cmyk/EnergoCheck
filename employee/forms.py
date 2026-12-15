@@ -263,7 +263,7 @@ class PhotoReadingForm(forms.Form):
 class SupplyObjectForm(forms.ModelForm):
     class Meta:
         model = SupplyObject
-        fields = ["consumer", "address", "object_type", "area_m2", "residents_count", "status"]
+        fields = ["consumer", "address", "network_object", "object_type", "area_m2", "residents_count", "status"]
         labels = {
             "consumer": "Потребитель",
             "address": "Адрес",
@@ -298,8 +298,8 @@ class ContractForm(forms.ModelForm):
             "consumer": forms.Select(attrs={"class": "form-select"}),
             "supply_object": forms.Select(attrs={"class": "form-select"}),
             "number": forms.TextInput(attrs={"class": "form-control"}),
-            "start_date": forms.DateInput(attrs=date_input_attrs()),
-            "end_date": forms.DateInput(attrs=date_input_attrs()),
+            "start_date": forms.DateInput(attrs=date_input_attrs(), format="%Y-%m-%d"),
+            "end_date": forms.DateInput(attrs=date_input_attrs(), format="%Y-%m-%d"),
             "status": forms.Select(attrs={"class": "form-select"}),
         }
 
@@ -335,6 +335,8 @@ class MeterForm(forms.ModelForm):
             "multiplier",
             "phase_count",
             "status",
+            "replaced_by",
+            "replacement_date",
         ]
         labels = {
             "supply_object": "Объект потребления",
@@ -346,25 +348,58 @@ class MeterForm(forms.ModelForm):
             "multiplier": "Коэффициент",
             "phase_count": "Количество фаз",
             "status": "Статус",
+            "replaced_by": "Заменён на прибор",
         }
         widgets = {
             "supply_object": forms.Select(attrs={"class": "form-select"}),
             "serial_number": forms.TextInput(attrs={"class": "form-control"}),
             "model_name": forms.TextInput(attrs={"class": "form-control"}),
             "meter_type": forms.TextInput(attrs={"class": "form-control"}),
-            "install_date": forms.DateInput(attrs=date_input_attrs(allow_future=False)),
+            "install_date": forms.DateInput(attrs=date_input_attrs(allow_future=False), format="%Y-%m-%d"),
             "commissioning_reading": forms.NumberInput(
                 attrs={"class": "form-control", "step": "0.001"}
             ),
             "multiplier": forms.NumberInput(attrs={"class": "form-control", "step": "0.001"}),
             "phase_count": forms.NumberInput(attrs={"class": "form-control", "min": 1}),
             "status": forms.Select(attrs={"class": "form-select"}),
+            "replaced_by": forms.Select(attrs={"class": "form-select"}),
+            "replacement_date": forms.DateInput(attrs=date_input_attrs(allow_future=False), format="%Y-%m-%d"),
         }
 
     def clean_install_date(self):
         value = self.cleaned_data["install_date"]
         validate_not_future_date(value)
         return value
+
+    def clean(self):
+        cleaned = super().clean()
+        replaced_by = cleaned.get("replaced_by")
+        replacement_date = cleaned.get("replacement_date")
+        installation = cleaned.get("install_date")
+        if replacement_date:
+            validate_not_future_date(replacement_date)
+            if installation and replacement_date < installation:
+                self.add_error("replacement_date", "Дата замены раньше установки прибора.")
+        changed_replacement = (
+            self.instance.pk is None or any(
+                field in self.changed_data for field in ("status", "replaced_by", "replacement_date")
+            )
+        )
+        if cleaned.get("status") == Meter.Status.REPLACED and changed_replacement:
+            if not replaced_by:
+                self.add_error("replaced_by", "Укажите новый прибор.")
+            if not replacement_date:
+                self.add_error("replacement_date", "Укажите дату замены.")
+            if replaced_by and "replaced_by" in self.changed_data and replaced_by.status != Meter.Status.ACTIVE:
+                self.add_error("replaced_by", "Для новой замены выберите действующий прибор.")
+        elif replaced_by or replacement_date:
+            if cleaned.get("status") != Meter.Status.REPLACED:
+                self.add_error("status", "Для сохранения сведений о замене выберите статус «Заменен».")
+        if (self.instance.pk and "supply_object" in self.changed_data
+                and (self.instance.readings.exists() or self.instance.replaced_meters.exists()
+                     or self.instance.replaced_by_id)):
+            self.add_error("supply_object", "Прибор с историей должен оставаться по исходному адресу.")
+        return cleaned
 
     def clean_multiplier(self):
         value = self.cleaned_data["multiplier"]

@@ -1,0 +1,14 @@
+{% if page %}
+<div class="table-responsive"><table class="table align-middle">
+  <thead><tr><th>Дата</th><th>Прибор</th><th>Показание, кВт·ч</th><th>Источник</th><th>Статус</th><th>OCR, кВт·ч</th><th>Фото</th></tr></thead>
+  <tbody>{% for reading in page %}
+    <tr>
+      <td>{{ reading.reading_date }}</td><td>{{ reading.meter.serial_number }}</td>
+      <td>{{ reading.value }}</td><td>{{ reading.get_source_display }}</td><td>{{ reading.get_status_display }}</td>
+      <td>{{ reading.recognized_value|default_if_none:"—" }}</td>
+      <td>{% if reading.photo %}<a href="{% url 'reading_photo' reading.pk %}"><img width="80" class="img-thumbnail" loading="lazy" src="{% url 'reading_photo' reading.pk %}" alt="Открыть фото показания"></a>{% else %}—{% endif %}</td>
+    </tr>
+  {% endfor %}</tbody>
+</table></div>
+{% include "consumers/history_pagination.html" %}
+{% else %}<p>Показаний по выбранным условиям нет.</p>{% endif %}

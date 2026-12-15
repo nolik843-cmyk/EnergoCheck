@@ -21,16 +21,23 @@ def create_invoice_for_consumer(
     current_reading: Decimal,
     due_date: date,
     tariff_rate: Decimal | None = None,
+    contract: Contract | None = None,
 ) -> Invoice:
     Consumer.objects.select_for_update().get(pk=consumer.pk)
     if current_reading < previous_reading:
         raise ValidationError("Текущее показание не может быть меньше предыдущего.")
+    if contract:
+        if contract.consumer_id != consumer.pk:
+            raise ValidationError("Договор относится к другому потребителю.")
+        if Invoice.objects.filter(contract=contract, billing_period=billing_period).exists():
+            raise ValidationError("Счёт по этому договору за указанный период уже выставлен.")
     rate = tariff_rate or consumer.tariff_rate
     if rate < Decimal("0.00"):
         raise ValidationError("Тариф не может быть отрицательным.")
     consumption = current_reading - previous_reading
     invoice = Invoice.objects.create(
         consumer=consumer,
+        contract=contract,
         billing_period=billing_period,
         previous_reading=previous_reading,
         current_reading=current_reading,

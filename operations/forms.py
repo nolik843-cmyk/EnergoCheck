@@ -51,6 +51,12 @@ class RepairForm(forms.ModelForm):
             "responsible": forms.TextInput(attrs={"class": "form-control"}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.required = True
+            field.label = f"{field.label} (обязательно)"
+
     def clean(self):
         cleaned = super().clean()
         start = cleaned.get("planned_start")

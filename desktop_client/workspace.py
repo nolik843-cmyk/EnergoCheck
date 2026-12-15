@@ -278,7 +278,7 @@ class Workspace(ttk.Frame):
             self.label(parent, node.text(), size=24 if tag == "h1" else 15, bold=True, wrap=wrap)
             return
         if tag == "label":
-            self.label(parent, node.text(), bold=True, wrap=wrap)
+            self.label(parent, node.text(), bold=True, wrap=min(wrap, max(180, self.canvas.winfo_width() - 70)))
             # Some HTML labels contain their checkbox.
             for child in node.children:
                 if isinstance(child, Node) and child.tag in ("input", "select", "textarea") and state is not None:
@@ -311,8 +311,28 @@ class Workspace(ttk.Frame):
             return
         count = max(sum(int(c.attrs.get("colspan", "1")) for c in row.children if isinstance(c, Node) and c.tag in ("td", "th")) for row in rows)
         wrap = max(105, min(200, (self.canvas.winfo_width() - 55) // max(count, 1)))
-        table = tk.Frame(parent, bg=WHITE, highlightbackground="#dee2e6", highlightthickness=1)
-        table.pack(fill="x", pady=8)
+        viewport = ttk.Frame(parent)
+        viewport.pack(fill="x", pady=8)
+        canvas = tk.Canvas(viewport, width=1, height=1, bg=WHITE, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(viewport, orient="horizontal", command=canvas.xview)
+        canvas.configure(xscrollcommand=scrollbar.set)
+        canvas.pack(fill="x")
+        table = tk.Frame(canvas, bg=WHITE, highlightbackground="#dee2e6", highlightthickness=1)
+        window = canvas.create_window((0, 0), window=table, anchor="nw")
+
+        def resize(_event=None):
+            requested_width = table.winfo_reqwidth()
+            width = max(canvas.winfo_width(), requested_width)
+            canvas.itemconfigure(window, width=width)
+            canvas.configure(height=table.winfo_reqheight(), scrollregion=(0, 0, width, table.winfo_reqheight()))
+            if requested_width > canvas.winfo_width():
+                scrollbar.pack(fill="x")
+            else:
+                scrollbar.pack_forget()
+                canvas.xview_moveto(0)
+
+        table.bind("<Configure>", resize)
+        canvas.bind("<Configure>", resize)
         for col in range(count):
             table.columnconfigure(col, weight=1, minsize=wrap + 16)
         for ri, row in enumerate(rows):

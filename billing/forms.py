@@ -9,10 +9,19 @@ from .models import Invoice, Payment, Tariff
 
 
 class InvoiceCreateForm(forms.ModelForm):
+    contract = forms.ModelChoiceField(
+        queryset=Contract.objects.filter(status=Contract.Status.ACTIVE).select_related("supply_object"),
+        required=False,
+        label="Договор",
+        help_text="Обязательно выберите договор, если у потребителя их несколько.",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+
     class Meta:
         model = Invoice
         fields = [
             "consumer",
+            "contract",
             "billing_period",
             "previous_reading",
             "current_reading",
@@ -37,6 +46,12 @@ class InvoiceCreateForm(forms.ModelForm):
         cleaned_data = super().clean()
         previous = cleaned_data.get("previous_reading")
         current = cleaned_data.get("current_reading")
+        consumer = cleaned_data.get("consumer")
+        contract = cleaned_data.get("contract")
+        if consumer and contract and contract.consumer_id != consumer.pk:
+            self.add_error("contract", "Договор относится к другому потребителю.")
+        if consumer and not contract and consumer.contracts.count() > 1:
+            self.add_error("contract", "Выберите договор для этого счёта.")
         due = cleaned_data.get("due_date")
         if due:
             validate_business_date(due)

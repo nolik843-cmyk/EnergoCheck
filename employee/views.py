@@ -328,7 +328,8 @@ def anomaly_list_view(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "employee/anomaly_list.html",
-        {"cards": [build_anomaly_card(anomaly) for anomaly in anomalies], "title": "Аномалии потребления"},
+        {"cards": [build_anomaly_card(anomaly) for anomaly in anomalies], "title": "Аномалии потребления",
+         "investigation_choices": ConsumptionAnomaly.InvestigationResult.choices},
     )
 
 
@@ -518,6 +519,11 @@ def catalogue_delete_view(request: HttpRequest, pk: int, *, kind: str) -> HttpRe
 def anomaly_review_action_view(request: HttpRequest, anomaly_id: int) -> HttpResponse:
     anomaly = get_object_or_404(ConsumptionAnomaly, pk=anomaly_id)
     if request.method == "POST":
+        outcome = request.POST.get("outcome", anomaly.investigation_result)
+        comment = request.POST.get("comment", "").strip()
+        if outcome and (outcome not in ConsumptionAnomaly.InvestigationResult.values or not comment):
+            messages.error(request, "Выберите результат проверки и укажите обоснование.")
+            return redirect(f"{reverse('anomaly_list')}#anomaly-{anomaly.pk}")
         action = request.POST.get("action")
         if action == "confirm":
             anomaly.status = ConsumptionAnomaly.Status.CONFIRMED
@@ -525,7 +531,8 @@ def anomaly_review_action_view(request: HttpRequest, anomaly_id: int) -> HttpRes
             anomaly.status = ConsumptionAnomaly.Status.REJECTED
         else:
             anomaly.status = ConsumptionAnomaly.Status.REVIEWING
-        anomaly.review_comment = request.POST.get("comment", "").strip()
-        anomaly.save(update_fields=["status", "review_comment"])
+        anomaly.review_comment = comment
+        anomaly.investigation_result = outcome
+        anomaly.save(update_fields=["status", "review_comment", "investigation_result"])
         messages.success(request, "Решение по аномалии сохранено.")
     return redirect("anomaly_list")

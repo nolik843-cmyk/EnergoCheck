@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}История по адресу{% endblock %}
+{% block content %}
+<main class="container py-4">
+  <h1 class="h3">История по адресу</h1>
+  <p>{{ supply.address }} · <a href="{% url 'consumer_detail' supply.consumer_id %}">{{ supply.consumer.full_name }}</a></p>
+  <form method="get" class="card card-body mb-4">
+    {{ form.as_p }}
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-primary">Применить фильтры</button>
+      <a class="btn btn-outline-secondary" href="{% url 'supply_history' supply.pk %}">Сбросить</a>
+    </div>
+  </form>
+  {% if show_contracts %}
+    <h2 class="h5">Договоры</h2>
+    <ul>{% for contract in contracts %}<li>{{ contract.number }} · {{ contract.get_status_display }} · {{ contract.start_date }}{% if contract.end_date %} — {{ contract.end_date }}{% endif %}</li>{% empty %}<li>Договоры за выбранный период не найдены.</li>{% endfor %}</ul>
+  {% endif %}
+  {% if show_meters %}
+    <h2 class="h5">Приборы и замены</h2>
+    <ul>{% for meter in meters %}<li><a href="{% url 'meter_history' meter.pk %}">{{ meter.serial_number }}</a> · {{ meter.get_status_display }} · установлен {{ meter.install_date }}{% if meter.replaced_by %} · заменён на <a href="{% url 'meter_history' meter.replaced_by_id %}">{{ meter.replaced_by.serial_number }}</a>{% if meter.replacement_date %} {{ meter.replacement_date }}{% endif %}{% endif %}</li>{% empty %}<li>Приборы за выбранный период не найдены.</li>{% endfor %}</ul>
+  {% endif %}
+  {% if show_repairs %}
+    <h2 class="h5">Ремонты</h2>
+    {% if supply.network_object_id %}
+      <p>{{ supply.network_object.name }}</p>
+      <ul>{% for repair in repairs %}<li><a href="{% url 'repair_edit' repair.pk %}">{{ repair.title }}</a> · {{ repair.planned_start }} — {{ repair.planned_end }} · {{ repair.get_status_display }}{% if repair.completed_at %} · завершён {{ repair.completed_at|date:"d.m.Y" }}{% endif %}</li>{% empty %}<li>Ремонты за выбранный период не найдены.</li>{% endfor %}</ul>
+    {% else %}
+      <p>Свяжите адрес с объектом сети, чтобы увидеть его ремонты. <a href="{% url 'supply_object_edit' supply.pk %}">Изменить объект потребления</a></p>
+    {% endif %}
+  {% endif %}
+  {% if page != None %}
+    <h2 class="h5">Показания</h2>
+    {% include "consumers/reading_history_table.html" %}
+  {% endif %}
+</main>
+{% endblock %}

@@ -37,6 +37,7 @@
               <div class="alert alert-info mb-0">Нет активных потребителей.</div>
             {% endfor %}
           </div>
+          {% include "consumers/history_pagination.html" with page=consumer_page %}
         </div>
       </div>
     </div>

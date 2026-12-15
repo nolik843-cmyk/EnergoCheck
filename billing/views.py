@@ -43,15 +43,20 @@ def invoice_create_view(request: HttpRequest) -> HttpResponse:
     if request.method == "POST":
         form = InvoiceCreateForm(request.POST)
         if form.is_valid():
-            create_invoice_for_consumer(
-                consumer=form.cleaned_data["consumer"],
-                billing_period=form.cleaned_data["billing_period"],
-                previous_reading=form.cleaned_data["previous_reading"],
-                current_reading=form.cleaned_data["current_reading"],
-                due_date=form.cleaned_data["due_date"],
-                tariff_rate=form.cleaned_data["consumer"].tariff_rate,
-            )
-            return redirect("billing_dashboard")
+            try:
+                invoice = create_invoice_for_consumer(
+                    consumer=form.cleaned_data["consumer"],
+                    billing_period=form.cleaned_data["billing_period"],
+                    previous_reading=form.cleaned_data["previous_reading"],
+                    current_reading=form.cleaned_data["current_reading"],
+                    due_date=form.cleaned_data["due_date"],
+                    tariff_rate=form.cleaned_data["consumer"].tariff_rate,
+                    contract=form.cleaned_data["contract"],
+                )
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                return redirect("invoice_pdf", invoice_id=invoice.pk)
     else:
         form = InvoiceCreateForm()
 

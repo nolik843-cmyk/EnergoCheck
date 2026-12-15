@@ -51,6 +51,10 @@ class SupplyObject(models.Model):
         related_name="supply_objects",
     )
     address = models.CharField(max_length=255)
+    network_object = models.ForeignKey(
+        "operations.NetworkObject", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="supply_objects", verbose_name="Объект сети",
+    )
     object_type = models.CharField(max_length=80, default="Жилой объект")
     area_m2 = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
     residents_count = models.PositiveIntegerField(default=1)
@@ -127,6 +131,7 @@ class Meter(models.Model):
         null=True,
         related_name="replaced_meters",
     )
+    replacement_date = models.DateField(null=True, blank=True, verbose_name="Дата замены")
 
     class Meta:
         ordering = ["serial_number"]
@@ -210,6 +215,13 @@ class MeterReading(models.Model):
 
 
 class ConsumptionAnomaly(models.Model):
+    class InvestigationResult(models.TextChoices):
+        UNDETERMINED = "UNDETERMINED", "Причина не установлена"
+        READING_ERROR = "READING_ERROR", "Ошибка показания"
+        EXPLAINED = "EXPLAINED", "Расход объяснён"
+        FURTHER_REVIEW = "FURTHER_REVIEW", "Требуется дополнительная проверка"
+        EVIDENCE_CONFIRMED = "EVIDENCE_CONFIRMED", "Неучтённый расход подтверждён"
+
     class Status(models.TextChoices):
         NEW = "NEW", "Новое"
         REVIEWING = "REVIEWING", "На проверке"
@@ -243,6 +255,9 @@ class ConsumptionAnomaly(models.Model):
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.NEW)
     detected_at = models.DateTimeField(auto_now_add=True)
     review_comment = models.TextField(blank=True)
+    investigation_result = models.CharField(
+        max_length=24, choices=InvestigationResult.choices, blank=True, default="",
+    )
 
     class Meta:
         ordering = ["-detected_at"]

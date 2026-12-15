@@ -60,6 +60,18 @@
     <div class="col-12">
       <div class="card border-0 shadow-sm">
         <div class="card-body">
+          <h2 class="h5">Мои договоры</h2>
+          {% for contract in contracts %}
+            <p class="mb-2"><strong>{{ contract.number }}</strong> · {{ contract.supply_object.address }} · {{ contract.get_status_display }} · {{ contract.start_date }}{% if contract.end_date %} — {{ contract.end_date }}{% endif %}</p>
+          {% empty %}
+            <p class="text-muted mb-0">Договоры отсутствуют.</p>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="col-12">
+      <div class="card border-0 shadow-sm">
+        <div class="card-body">
           <h2 class="h5">Уведомления</h2>
           {% for notification in notifications %}
             <div class="alert alert-light border mb-2">

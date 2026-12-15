@@ -3,6 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core.paginator import Paginator
 from django.db.models import Sum
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
@@ -42,7 +43,7 @@ def home(request: HttpRequest) -> HttpResponse:
 @login_required
 @user_passes_test(lambda user: user.is_employee)
 def employee_dashboard(request: HttpRequest) -> HttpResponse:
-    consumers = Consumer.objects.filter(is_active=True).order_by("full_name")
+    consumers = Paginator(Consumer.objects.filter(is_active=True).order_by("full_name", "pk"), 10).get_page(request.GET.get("page"))
     unpaid_invoices = Invoice.objects.filter(
         status__in=[Invoice.Status.ISSUED, Invoice.Status.OVERDUE, Invoice.Status.DRAFT]
     ).select_related("consumer")[:10]
@@ -53,6 +54,7 @@ def employee_dashboard(request: HttpRequest) -> HttpResponse:
         {
             "title": "Панель сотрудника",
             "consumers": consumers,
+            "consumer_page": consumers,
             "unpaid_invoices": unpaid_invoices,
             "pending_readings_count": get_readings_pending_review().count(),
             "notifications": request.user.notifications.order_by("-created_at")[:5],
@@ -80,6 +82,7 @@ def consumer_dashboard(request: HttpRequest) -> HttpResponse:
             "title": "Кабинет потребителя",
             "consumer": consumer,
             "invoices": invoices,
+            "contracts": consumer.contracts.select_related("supply_object"),
             "readings": readings,
             "notifications": notifications,
         },

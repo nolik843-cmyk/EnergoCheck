@@ -116,7 +116,15 @@
 
         <form method="post" action="{% url 'anomaly_review_action' anomaly.pk %}" class="border-top pt-3">
           {% csrf_token %}
-          <label for="comment-{{ anomaly.pk }}" class="form-label">Комментарий сотрудника</label>
+          {% if card.meter %}
+            <p><a href="{% url 'meter_history' card.meter.pk %}">Открыть историю прибора</a>{% if card.meter.replaced_by %} · Заменён на {{ card.meter.replaced_by.serial_number }}{% if card.meter.replacement_date %} {{ card.meter.replacement_date }}{% endif %}{% endif %}</p>
+          {% endif %}
+          <label for="outcome-{{ anomaly.pk }}" class="form-label">Итог проверки</label>
+          <select id="outcome-{{ anomaly.pk }}" name="outcome" class="form-select mb-2">
+            <option value="">Не указан</option>
+            {% for value, label in investigation_choices %}<option value="{{ value }}"{% if anomaly.investigation_result == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <label for="comment-{{ anomaly.pk }}" class="form-label">Комментарий сотрудника и обоснование</label>
           <textarea id="comment-{{ anomaly.pk }}" name="comment" class="form-control mb-2" rows="2">{{ anomaly.review_comment }}</textarea>
           <div class="d-flex flex-wrap gap-2">
             <button type="submit" name="action" value="confirm" class="btn btn-success">Подтвердить аномалию</button>
