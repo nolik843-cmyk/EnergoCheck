@@ -77,7 +77,7 @@ def test_employee_dashboard_links_to_pending_readings_queue(client, consumer_wit
         MeterReading.Status.CONFIRMED,
     ):
         MeterReading.objects.create(
-            consumer=consumer, meter=meter, reading_date="2027-02-01", value=1478, status=status,
+            consumer=consumer, meter=meter, reading_date="2026-12-10", value=1478, status=status,
         )
     employee = User.objects.create_user(username="pending_readings_employee", role=User.Role.EMPLOYEE)
     client.force_login(employee)
@@ -171,7 +171,7 @@ def test_consumer_photo_checks_printed_serial(
     image = BytesIO()
     Image.new("RGB", (30, 30), "white").save(image, format="PNG")
     response = client.post(reverse("my_photo_reading_create"), {
-        "meter": meter.pk, "reading_date": "2027-02-01",
+        "meter": meter.pk, "reading_date": "2026-12-10",
         "photo": SimpleUploadedFile("reading.png", image.getvalue(), content_type="image/png"),
     })
     assert response.status_code == 200
@@ -237,7 +237,7 @@ def test_repeated_recognized_photo_does_not_create_another_pending_reading(consu
 
     def submit():
         return recognize_photo_reading(
-            consumer=consumer, meter=meter, reading_date="2027-02-01",
+            consumer=consumer, meter=meter, reading_date="2026-12-10",
             photo=SimpleUploadedFile("reading.png", image.getvalue(), content_type="image/png"),
             recognizer=FakeMeterReadingRecognizer(Decimal(1478), confidence=Decimal("0.40")),
         )
@@ -253,7 +253,7 @@ def test_review_does_not_confirm_a_second_identical_reading(consumer_with_meter)
     employee = User.objects.create_user(username="duplicate_review_employee", role=User.Role.EMPLOYEE)
     first, duplicate = [
         MeterReading.objects.create(
-            consumer=consumer, meter=meter, reading_date="2027-02-01", value=1478,
+            consumer=consumer, meter=meter, reading_date="2026-12-10", value=1478,
             status=MeterReading.Status.PENDING_REVIEW,
         )
         for _ in range(2)
@@ -310,7 +310,7 @@ def test_employee_ocr_check_displays_results_without_creating_readings(
     assert not settings.MEDIA_ROOT.exists()
 
     employee_reading = recognize_photo_reading(
-        consumer=consumer, meter=meter, reading_date="2027-01-01",
+        consumer=consumer, meter=meter, reading_date="2026-12-10",
         photo=SimpleUploadedFile("reading.png", image_buffer.getvalue(), content_type="image/png"),
         recognizer=Recognizer(),
     )

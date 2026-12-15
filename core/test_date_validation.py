@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -17,7 +17,7 @@ def test_far_future_business_date_is_rejected():
 
 def test_future_actual_date_is_rejected():
     with pytest.raises(ValidationError, match="не может быть позже текущей"):
-        validate_not_future_date(date(7217, 2, 21))
+        validate_not_future_date(timezone.localdate() + timedelta(days=1))
 
 
 def test_meter_reading_date_rejects_year_7217():
