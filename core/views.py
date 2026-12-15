@@ -55,6 +55,7 @@ def employee_dashboard(request: HttpRequest) -> HttpResponse:
             "consumers": consumers,
             "unpaid_invoices": unpaid_invoices,
             "pending_readings_count": get_readings_pending_review().count(),
+            "notifications": request.user.notifications.order_by("-created_at")[:5],
             "action_groups": (("Создание", CREATE_ACTIONS), ("Разделы", SECTION_ACTIONS)),
             "dashboard_actions": CREATE_ACTIONS + SECTION_ACTIONS,
             "default_action": "meter_create",

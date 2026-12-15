@@ -37,9 +37,11 @@
 - **web-клиент** — Django Templates + Bootstrap, работающий в браузере;
 - **desktop-клиент** — отдельное приложение Python/Tkinter для Windows.
 
-Оба клиента обращаются к одному Django backend и работают с одной PostgreSQL. Desktop-клиент использует HTTP API и не подключается к базе напрямую, поэтому показание, переданное через desktop, сразу доступно в web-клиенте.
+Оба клиента обращаются к одному Django backend и работают с одной PostgreSQL. Desktop-клиент использует HTTP API авторизации и серверные формы HTTP, отображая их нативными виджетами Tkinter, и не подключается к базе напрямую, поэтому показание, переданное через desktop, сразу доступно в web-клиенте.
 
-Запуск desktop-клиента после запуска сервера:
+Запуск desktop-клиента после запуска сервера (Pillow для просмотра фотографий):
+
+    python -m pip install -r desktop_client/requirements.txt
 
     desktop_client\start_desktop.bat
 

@@ -7,7 +7,10 @@ from http.cookiejar import CookieJar
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from workspace import Workspace
+if __package__:
+    from .workspace import Workspace
+else:
+    from workspace import Workspace
 
 
 class ApiError(Exception):

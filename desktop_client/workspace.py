@@ -11,7 +11,10 @@ import urllib.request
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from workspace_protocol import Node, clean_text, fetch_page, form_request, local_url, parse_document
+if __package__:
+    from .workspace_protocol import Node, clean_text, fetch_page, form_request, local_url, parse_document
+else:
+    from workspace_protocol import Node, clean_text, fetch_page, form_request, local_url, parse_document
 
 BG = "#f8f9fa"
 WHITE = "#ffffff"
@@ -34,8 +37,6 @@ class Workspace(ttk.Frame):
         self.pending = False
         self.results = queue.Queue()
         self.status = tk.StringVar(value="Подключение к серверу…")
-        self.title = tk.StringVar(value="Рабочее пространство")
-        self.images = []
 
         nav = tk.Frame(self, bg=DARK, height=60)
         nav.pack(fill="x")
@@ -151,8 +152,11 @@ class Workspace(ttk.Frame):
             except Exception as error:
                 self.status.set("Ошибка отображения")
                 messagebox.showerror("EnergoCheck", str(error))
-        if self.winfo_exists():
-            self.poll_id = self.after(60, self.poll)
+        try:
+            if self.winfo_exists():
+                self.poll_id = self.after(60, self.poll)
+        except tk.TclError:
+            pass
 
     def display(self, page, remember):
         path = urllib.parse.urlsplit(page.url).path
@@ -194,7 +198,6 @@ class Workspace(ttk.Frame):
 
         for item in self.content.winfo_children():
             item.destroy()
-        self.images.clear()
         self.render_children(self.content, body.children)
         self.canvas.yview_moveto(0)
         self.canvas.xview_moveto(0)
