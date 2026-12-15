@@ -93,19 +93,79 @@ class EnergoCheckDesktop(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("EnergoCheck — desktop-клиент")
-        self.geometry("1000x700")
+        self.geometry("1100x740")
         self.minsize(850, 600)
 
         self.server_var = tk.StringVar(value="http://127.0.0.1:8000")
-        self.username_var = tk.StringVar(value="consumer_demo")
+        self.username_var = tk.StringVar()
         self.password_var = tk.StringVar()
-        self.status_var = tk.StringVar(value="Готов к подключению")
+        self.status_var = tk.StringVar(value="")
         self.api: DesktopApi | None = None
         self.dashboard_data: dict = {}
 
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
+        self.configure(background="#f8f9fa")
+        self.option_add("*Font", "Segoe UI 11")
+        self.setup_styles()
         self.show_login()
+
+    def setup_styles(self):
+        style = ttk.Style(self)
+        style.theme_use("clam")
+        style.configure(".", font=("Segoe UI", 11), background="#f8f9fa", foreground="#212529")
+        style.configure("TFrame", background="#f8f9fa")
+        style.configure("Card.TFrame", background="#ffffff")
+        style.configure("Card.TLabel", background="#ffffff", foreground="#212529")
+        style.configure("Muted.Card.TLabel", background="#ffffff", foreground="#6c757d")
+        style.configure("Error.Card.TLabel", background="#ffffff", foreground="#b02a37")
+        style.configure("Card.TCheckbutton", background="#ffffff", foreground="#212529")
+        style.map("Card.TCheckbutton", background=[("active", "#ffffff")])
+        style.configure("TButton", padding=(14, 9), background="#ffffff", foreground="#212529")
+        style.map("TButton", background=[("active", "#e9ecef")])
+        style.configure("Primary.TButton", background="#0d6efd", foreground="#ffffff", borderwidth=0, padding=(18, 12))
+        style.map("Primary.TButton", background=[("pressed", "#0a58ca"), ("active", "#0b5ed7")], foreground=[("disabled", "#dce8ff"), ("!disabled", "#ffffff")])
+        style.configure("TEntry", padding=9, fieldbackground="#ffffff", bordercolor="#ced4da")
+        style.configure("TCombobox", padding=7)
+        style.configure("TLabelframe", background="#ffffff", bordercolor="#dee2e6", padding=12)
+        style.configure("TLabelframe.Label", background="#f8f9fa", foreground="#495057", font=("Segoe UI", 11, "bold"))
+        style.configure("Treeview", background="#ffffff", fieldbackground="#ffffff", rowheight=36, borderwidth=0)
+        style.configure("Treeview.Heading", background="#212529", foreground="#ffffff", padding=9, font=("Segoe UI", 10, "bold"))
+        style.map("Treeview.Heading", background=[("active", "#343a40")])
+        style.map("Treeview", background=[("selected", "#cfe2ff")], foreground=[("selected", "#084298")])
+        style.configure("TNotebook", background="#f8f9fa", borderwidth=0)
+        style.configure("TNotebook.Tab", padding=(22, 10))
+        style.map("TNotebook.Tab", background=[("selected", "#ffffff")], foreground=[("selected", "#0d6efd")])
+
+    def bind_editing(self, entry, *, secret=False):
+        # Windows virtual key codes work with both Cyrillic and Latin layouts.
+        def shortcut(event):
+            key = event.keysym.lower()
+            code = event.keycode
+            action = {"a": "select", "v": "paste", "c": "copy", "x": "cut",
+                      "ф": "select", "м": "paste", "с": "copy", "ч": "cut"}.get(key)
+            if self.tk.call("tk", "windowingsystem") == "win32":
+                action = {65: "select", 86: "paste", 67: "copy", 88: "cut"}.get(code, action)
+            if action == "select":
+                entry.selection_range(0, "end")
+                entry.icursor("end")
+            elif action == "paste":
+                entry.event_generate("<<Paste>>")
+            elif action in ("copy", "cut"):
+                if not secret:
+                    entry.event_generate("<<Copy>>" if action == "copy" else "<<Cut>>")
+            else:
+                return None
+            return "break"
+
+        entry.bind("<Control-KeyPress>", shortcut)
+        entry.bind("<Shift-Insert>", lambda _event: (entry.event_generate("<<Paste>>"), "break")[1])
+        menu = tk.Menu(entry, tearoff=False)
+        menu.add_command(label="Вставить", command=lambda: entry.event_generate("<<Paste>>"))
+        if not secret:
+            menu.add_command(label="Копировать", command=lambda: entry.event_generate("<<Copy>>"))
+        menu.add_command(label="Выделить всё", command=lambda: entry.selection_range(0, "end"))
+        entry.bind("<Button-3>", lambda event: menu.tk_popup(event.x_root, event.y_root))
 
     def clear(self):
         for widget in self.winfo_children():
@@ -113,50 +173,69 @@ class EnergoCheckDesktop(tk.Tk):
 
     def show_login(self):
         self.clear()
-        frame = ttk.Frame(self, padding=36)
-        frame.grid(row=0, column=0, sticky="nsew")
-        frame.columnconfigure(1, weight=1)
+        shell = tk.Frame(self, bg="#f8f9fa")
+        shell.grid(row=0, column=0, sticky="nsew")
+        shell.columnconfigure(0, weight=1)
+        shell.rowconfigure(1, weight=1)
 
-        ttk.Label(
-            frame,
-            text="EnergoCheck",
-            font=("Segoe UI", 26, "bold"),
-        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
-        ttk.Label(
-            frame,
-            text="Desktop-клиент общей информационной системы",
-            font=("Segoe UI", 11),
-        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 28))
+        nav = tk.Frame(shell, bg="#212529", height=62)
+        nav.grid(row=0, column=0, sticky="ew")
+        nav.grid_propagate(False)
+        tk.Label(nav, text="EnergoCheck", bg="#212529", fg="white",
+                 font=("Segoe UI", 17, "bold")).pack(side="left", padx=30, pady=14)
+        tk.Label(nav, text="Учёт электроэнергии  /  Desktop", bg="#212529",
+                 fg="#ced4da", font=("Segoe UI", 10)).pack(side="right", padx=30)
 
-        ttk.Label(frame, text="Адрес сервера").grid(row=2, column=0, sticky="w", pady=8)
-        ttk.Entry(frame, textvariable=self.server_var).grid(
-            row=2, column=1, sticky="ew", pady=8
-        )
+        body = tk.Frame(shell, bg="#f8f9fa")
+        body.grid(row=1, column=0, sticky="nsew")
+        card = tk.Frame(body, bg="#ffffff", highlightbackground="#dee2e6", highlightthickness=1)
+        card.place(relx=0.5, rely=0.48, anchor="center", width=470)
+        frame = ttk.Frame(card, style="Card.TFrame", padding=(32, 27))
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text="Вход в систему", style="Card.TLabel",
+                  font=("Segoe UI", 23, "bold")).pack(anchor="w")
+        ttk.Label(frame, text="Кабинет потребителя и панель сотрудника",
+                  style="Muted.Card.TLabel", wraplength=400).pack(anchor="w", pady=(5, 23))
 
-        ttk.Label(frame, text="Логин").grid(row=3, column=0, sticky="w", pady=8)
-        username = ttk.Entry(frame, textvariable=self.username_var)
-        username.grid(row=3, column=1, sticky="ew", pady=8)
+        def field(label, variable, *, secret=False):
+            ttk.Label(frame, text=label, style="Card.TLabel").pack(anchor="w", pady=(0, 5))
+            entry = ttk.Entry(frame, textvariable=variable, show="•" if secret else "")
+            entry.pack(fill="x", pady=(0, 13))
+            self.bind_editing(entry, secret=secret)
+            return entry
 
-        ttk.Label(frame, text="Пароль").grid(row=4, column=0, sticky="w", pady=8)
-        password = ttk.Entry(frame, textvariable=self.password_var, show="•")
-        password.grid(row=4, column=1, sticky="ew", pady=8)
+        username = field("Логин", self.username_var)
+        password = field("Пароль", self.password_var, secret=True)
+        show_password = tk.BooleanVar(value=False)
+        ttk.Checkbutton(frame, text="Показывать пароль", variable=show_password,
+                        style="Card.TCheckbutton",
+                        command=lambda: password.configure(show="" if show_password.get() else "•")).pack(anchor="w")
+        ttk.Button(frame, text="Войти", style="Primary.TButton",
+                   command=self.do_login).pack(fill="x", pady=(20, 12))
+        ttk.Label(frame, textvariable=self.status_var, style="Error.Card.TLabel",
+                  wraplength=395).pack(anchor="w", fill="x")
+        ttk.Separator(frame).pack(fill="x", pady=15)
+        ttk.Label(frame, text="Адрес сервера", style="Muted.Card.TLabel").pack(anchor="w", pady=(0, 5))
+        server = ttk.Entry(frame, textvariable=self.server_var)
+        server.pack(fill="x")
+        self.bind_editing(server)
+        username.bind("<Return>", lambda _event: password.focus_set())
         password.bind("<Return>", lambda _event: self.do_login())
-
-        ttk.Button(frame, text="Войти", command=self.do_login).grid(
-            row=5, column=0, columnspan=2, sticky="ew", pady=(20, 10)
-        )
-        ttk.Label(frame, textvariable=self.status_var).grid(
-            row=6, column=0, columnspan=2, sticky="w", pady=(10, 0)
-        )
-
         username.focus_set()
+        tk.Label(shell, text="EnergoCheck  •  Единая информационная система",
+                 bg="#f8f9fa", fg="#6c757d", font=("Segoe UI", 10)).grid(row=2, column=0, pady=15)
 
     def do_login(self):
+        if not self.username_var.get().strip() or not self.password_var.get():
+            self.status_var.set("Введите логин и пароль.")
+            return
         self.status_var.set("Подключение...")
         self.update_idletasks()
         try:
             self.api = DesktopApi(self.server_var.get().strip())
             self.api.login(self.username_var.get().strip(), self.password_var.get())
+            self.password_var.set("")
+            self.status_var.set("")
             self.show_dashboard()
         except ApiError as error:
             self.status_var.set(str(error))
@@ -183,6 +262,10 @@ class EnergoCheckDesktop(tk.Tk):
             self.show_login()
 
     def header(self, parent, title: str, subtitle: str):
+        nav = tk.Frame(parent, bg="#212529")
+        nav.pack(fill="x", pady=(0, 22))
+        tk.Label(nav, text="EnergoCheck", bg="#212529", fg="white", font=("Segoe UI", 16, "bold")).pack(side="left", padx=18, pady=14)
+        tk.Label(nav, text="Desktop  •  Общая база данных", bg="#212529", fg="#ced4da").pack(side="right", padx=18)
         top = ttk.Frame(parent)
         top.pack(fill="x", pady=(0, 18))
         left = ttk.Frame(top)
@@ -228,6 +311,7 @@ class EnergoCheckDesktop(tk.Tk):
         ttk.Button(
             actions,
             text="Передать показание",
+            style="Primary.TButton",
             command=self.open_reading_dialog,
         ).pack(side="left")
 
@@ -334,7 +418,7 @@ class EnergoCheckDesktop(tk.Tk):
 
         dialog = tk.Toplevel(self)
         dialog.title("Передать показание")
-        dialog.geometry("460x280")
+        dialog.geometry("570x340")
         dialog.transient(self)
         dialog.grab_set()
 
@@ -362,16 +446,16 @@ class EnergoCheckDesktop(tk.Tk):
         ttk.Label(frame, text="Дата (ГГГГ-ММ-ДД)").grid(
             row=1, column=0, sticky="w", pady=8
         )
-        ttk.Entry(frame, textvariable=date_var).grid(
-            row=1, column=1, sticky="ew", pady=8
-        )
+        date_entry = ttk.Entry(frame, textvariable=date_var)
+        date_entry.grid(row=1, column=1, sticky="ew", pady=8)
+        self.bind_editing(date_entry)
 
         ttk.Label(frame, text="Показание, кВт·ч").grid(
             row=2, column=0, sticky="w", pady=8
         )
-        ttk.Entry(frame, textvariable=value_var).grid(
-            row=2, column=1, sticky="ew", pady=8
-        )
+        value_entry = ttk.Entry(frame, textvariable=value_var)
+        value_entry.grid(row=2, column=1, sticky="ew", pady=8)
+        self.bind_editing(value_entry)
 
         def submit():
             if self.api is None:
@@ -396,7 +480,7 @@ class EnergoCheckDesktop(tk.Tk):
             dialog.destroy()
             self.show_dashboard()
 
-        ttk.Button(frame, text="Передать", command=submit).grid(
+        ttk.Button(frame, text="Передать", style="Primary.TButton", command=submit).grid(
             row=3, column=0, columnspan=2, sticky="ew", pady=(20, 0)
         )
 
@@ -410,8 +494,9 @@ class EnergoCheckDesktop(tk.Tk):
                 self.api.logout()
             except ApiError:
                 pass
+        self.api = None
         self.password_var.set("")
-        self.status_var.set("Выход выполнен")
+        self.status_var.set("")
         self.show_login()
 
 
