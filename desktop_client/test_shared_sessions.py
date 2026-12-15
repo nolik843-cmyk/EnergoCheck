@@ -90,3 +90,19 @@ def test_desktop_employee_sections_and_shared_tariff_edit(desktop_users):
     assert response.status_code == 302
     obj.refresh_from_db()
     assert obj.name == "ТП-2"
+
+
+@pytest.mark.django_db
+def test_desktop_and_browser_get_same_photo_errors(desktop_users):
+    user, _, consumer, meter = desktop_users
+    route = reverse("my_photo_reading_create")
+    fields = [("meter", str(meter.pk)), ("reading_date", "1900-10-01")]
+    native = submit_page(login_desktop(user.username), route, fields)
+    browser = Client()
+    browser.force_login(user)
+    web = browser.post(route, dict(fields))
+    assert native.status_code == web.status_code == 200
+    assert native.context["form"].errors == web.context["form"].errors
+    assert set(web.context["form"].errors) == {"reading_date", "photo"}
+    assert "Показание не отправлено" in native.content.decode()
+    assert not consumer.meter_readings.exists()

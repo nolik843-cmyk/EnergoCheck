@@ -1,6 +1,6 @@
 from urllib.parse import parse_qs
 
-from desktop_client.workspace_protocol import form_request, local_url, parse_document
+from desktop_client.workspace_protocol import form_errors, form_request, local_url, normalize_number_fields, parse_document
 
 import pytest
 
@@ -38,3 +38,19 @@ def test_upload_includes_csrf_and_photo(tmp_path):
 def test_external_navigation_is_rejected():
     with pytest.raises(ValueError):
         local_url("http://127.0.0.1:8000", "http://127.0.0.1:8000/", "https://example.com/")
+def test_native_form_uses_html_constraints_and_browser_number_format(tmp_path):
+    form = parse_document("""
+        <form><label for="amount">Сумма</label>
+        <input id="amount" name="amount" type="number" min="0" step="0.01">
+        <input name="name" maxlength="5">
+        <input name="photo" type="file" data-max-bytes="2" data-max-error="Файл слишком большой.">
+        </form>
+    """).find("form")
+    photo = tmp_path / "reading.png"
+    photo.write_bytes(b"abc")
+    fields = normalize_number_fields(form, [("amount", "1,23"), ("name", "a,b")])
+    assert fields == [("amount", "1.23"), ("name", "a,b")]
+    assert form_errors(form, fields, [("photo", str(photo))]) == ["photo. Файл слишком большой."]
+    assert len(form_errors(form, [("amount", "1.234"), ("name", "123456")], [])) == 2
+
+

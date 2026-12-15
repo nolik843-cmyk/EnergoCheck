@@ -47,6 +47,25 @@ class ConsumerLoginForm(forms.ModelForm):
         return username
 
 
+class MeterPhotoField(forms.ImageField):
+    max_bytes = 10 * 1024 * 1024
+    size_error = "Выберите фотографию размером до 10 МБ."
+
+    def __init__(self):
+        super().__init__(
+            label="Фотография счётчика",
+            widget=forms.ClearableFileInput(attrs={
+                "class": "form-control", "accept": "image/*",
+                "data-max-bytes": self.max_bytes, "data-max-error": self.size_error,
+            }),
+        )
+
+    def clean(self, data, initial=None):
+        if getattr(data, "size", 0) > self.max_bytes:
+            raise ValidationError(self.size_error)
+        return super().clean(data, initial)
+
+
 class OCRCheckForm(forms.Form):
     meter = forms.ModelChoiceField(
         label="Прибор для сравнения",
@@ -55,16 +74,7 @@ class OCRCheckForm(forms.Form):
         empty_label="Без предыдущего показания",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
-    photo = forms.ImageField(
-        label="Фотография счётчика",
-        widget=forms.ClearableFileInput(attrs={"class": "form-control", "accept": "image/*"}),
-    )
-
-    def clean_photo(self):
-        photo = self.cleaned_data["photo"]
-        if photo.size > 10 * 1024 * 1024:
-            raise ValidationError("Выберите фотографию размером до 10 МБ.")
-        return photo
+    photo = MeterPhotoField()
 
 
 class AnomalyReadingCorrectionForm(forms.Form):
@@ -232,10 +242,7 @@ class PhotoReadingForm(forms.Form):
         label="Дата показания",
         widget=forms.DateInput(attrs=date_input_attrs(allow_future=False)),
     )
-    photo = forms.ImageField(
-        label="Фотография счётчика",
-        widget=forms.ClearableFileInput(attrs={"class": "form-control", "accept": "image/*"}),
-    )
+    photo = MeterPhotoField()
 
     def __init__(self, *args, meters=None, **kwargs):
         super().__init__(*args, **kwargs)

@@ -13,6 +13,8 @@ from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 from pathlib import Path
 
+MAX_PHOTO_UPLOAD_BYTES = 10 * 1024 * 1024
+
 
 @dataclass
 class Node:
@@ -73,7 +75,15 @@ def clean_text(text):
     return " ".join(text.split())
 
 
+def normalize_number_fields(form, fields):
+    numbers = {node.attrs.get("name") for node in form.walk()
+               if node.tag == "input" and node.attrs.get("type") == "number"}
+    return [(name, value.strip().replace(",", ".") if name in numbers else value) for name, value in fields]
+
+
 def form_errors(form, fields, files):
+    if "novalidate" in form.attrs:
+        return []
     values = dict(fields)
     values.update(files)
     labels = {node.attrs["for"]: clean_text(node.text()) for node in form.walk()
@@ -93,7 +103,13 @@ def form_errors(form, fields, files):
             if "required" in attrs:
                 errors.append(f"{label}. Заполните поле.")
             continue
-        if kind == "date":
+        if kind == "file":
+            path = Path(value)
+            if not path.is_file():
+                errors.append(f"{label}. Выбранный файл недоступен.")
+            elif "data-max-bytes" in attrs and path.stat().st_size > int(attrs["data-max-bytes"]):
+                errors.append(f"{label}. {attrs['data-max-error']}")
+        elif kind == "date":
             try:
                 if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
                     raise ValueError
@@ -116,8 +132,20 @@ def form_errors(form, fields, files):
                     errors.append(f"{label}. Введите число не меньше {attrs['min']}.")
                 if "max" in attrs and number > Decimal(attrs["max"]):
                     errors.append(f"{label}. Введите число не больше {attrs['max']}.")
+                step = attrs.get("step", "1")
+                if step != "any":
+                    base = Decimal(attrs.get("min") or attrs.get("value") or "0")
+                    increment = Decimal(step)
+                    if increment > 0 and (number - base) % increment:
+                        errors.append(f"{label}. Используйте шаг {step} от {base}.")
             except InvalidOperation:
                 errors.append(f"{label}. Введите число.")
+        elif kind in {"text", "password", "search", "tel", "url", "email"}:
+            length = len(values[name].encode("utf-16-le")) // 2
+            if attrs.get("minlength") and length < int(attrs["minlength"]):
+                errors.append(f"{label}. Минимум {attrs['minlength']} символов.")
+            if attrs.get("maxlength") and length > int(attrs["maxlength"]):
+                errors.append(f"{label}. Максимум {attrs['maxlength']} символов.")
     return errors
 
 
@@ -160,8 +188,8 @@ def form_request(url, method, fields, files=()):
         append_part(f'name="{safe_name(name)}"', str(value).encode("utf-8"))
     for name, filename in files:
         path = Path(filename)
-        if path.stat().st_size > 10 * 1024 * 1024:
-            raise ValueError("Фотография должна быть не больше 10 МБ.")
+        if path.stat().st_size > MAX_PHOTO_UPLOAD_BYTES:
+            raise ValueError("Выберите фотографию размером до 10 МБ.")
         mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         append_part(
             f'name="{safe_name(name)}"; filename="{safe_name(path.name)}"',

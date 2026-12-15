@@ -12,9 +12,9 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 if __package__:
-    from .workspace_protocol import Node, clean_text, fetch_page, form_errors, form_request, local_url, parse_document
+    from .workspace_protocol import Node, clean_text, fetch_page, form_errors, form_request, local_url, normalize_number_fields, parse_document
 else:
-    from workspace_protocol import Node, clean_text, fetch_page, form_errors, form_request, local_url, parse_document
+    from workspace_protocol import Node, clean_text, fetch_page, form_errors, form_request, local_url, normalize_number_fields, parse_document
 
 BG = "#f8f9fa"
 WHITE = "#ffffff"
@@ -394,7 +394,8 @@ class Workspace(ttk.Frame):
         if not name:
             return
         if kind == "hidden":
-            state["values"].append((name, lambda value=attrs.get("value", ""): value))
+            hidden_value = attrs.get("value", "")
+            state["values"].append((name, lambda value=hidden_value: value))
             return
         if tag == "select":
             choices = [n for n in node.walk() if n.tag == "option" and "disabled" not in n.attrs]
@@ -456,7 +457,9 @@ class Workspace(ttk.Frame):
         try:
             node = state["node"]
             url = local_url(self.base, self.current, node.attrs.get("action") or self.current)
-            fields = [(name, value) for name, getter in state["values"] if (value := getter()) is not None]
+            fields = normalize_number_fields(
+                node, [(name, value) for name, getter in state["values"] if (value := getter()) is not None],
+            )
             files = [(name, value) for name, getter in state["files"] if (value := getter())]
             errors = form_errors(node, fields, files)
             alert = state["error_box"]
