@@ -12,7 +12,7 @@ from .forms import (
     NetworkObjectForm,
     RepairForm,
 )
-from .models import ConnectionApplication, Repair
+from .models import ConnectionApplication, NetworkObject, Repair
 from .services import create_connection_application, update_repair_status
 
 
@@ -34,6 +34,7 @@ def operations_dashboard(request: HttpRequest) -> HttpResponse:
         "operations/dashboard.html",
         {
             "repairs": repairs,
+            "network_objects": NetworkObject.objects.all(),
             "applications": applications,
             "title": "Эксплуатация сети",
         },
@@ -119,3 +120,25 @@ def connection_application_review(request: HttpRequest, pk: int) -> HttpResponse
         "operations/connection_review.html",
         {"form": form, "application": application, "title": f"Заявка №{application.pk}"},
     )
+
+
+@login_required
+@user_passes_test(is_employee)
+def network_object_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    obj = get_object_or_404(NetworkObject, pk=pk)
+    form = NetworkObjectForm(request.POST or None, instance=obj)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        return redirect("operations_dashboard")
+    return render(request, "operations/entity_form.html", {"form": form, "title": "Изменить объект сети"})
+
+
+@login_required
+@user_passes_test(is_employee)
+def repair_edit(request: HttpRequest, pk: int) -> HttpResponse:
+    repair = get_object_or_404(Repair, pk=pk)
+    form = RepairForm(request.POST or None, instance=repair)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        return redirect("operations_dashboard")
+    return render(request, "operations/entity_form.html", {"form": form, "title": "Изменить ремонт"})
