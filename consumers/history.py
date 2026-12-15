@@ -8,7 +8,7 @@ from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, render
 from PIL import Image, UnidentifiedImageError
 
-from .models import Meter, MeterReading, SupplyObject
+from .models import Consumer, Meter, MeterReading, SupplyObject
 
 employee_only = user_passes_test(lambda user: user.is_authenticated and user.is_employee)
 
@@ -47,6 +47,15 @@ def meter_history(request, pk):
     meter = get_object_or_404(Meter.objects.select_related("supply_object__consumer", "replaced_by"), pk=pk)
     readings = meter.readings.select_related("meter").order_by("-reading_date", "-created_at", "-pk")
     return render(request, "consumers/meter_history.html", {"meter": meter, "page": page_for(request, readings)})
+
+
+@employee_only
+def consumer_reading_history(request, pk):
+    consumer = get_object_or_404(Consumer, pk=pk)
+    readings = consumer.meter_readings.select_related("meter").order_by("-reading_date", "-created_at", "-pk")
+    return render(request, "consumers/consumer_reading_history.html", {
+        "consumer": consumer, "page": page_for(request, readings),
+    })
 
 
 @employee_only
