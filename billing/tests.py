@@ -128,6 +128,33 @@ class TestBilling:
         assert response.status_code == 302
         assert invoice.status == Invoice.Status.PAID
 
+    def test_demo_payment_creates_detailed_consumer_notification(self):
+        consumer_user = User.objects.create_user(
+            username="payment_notification_consumer", role=User.Role.CONSUMER,
+        )
+        consumer = Consumer.objects.create(
+            user=consumer_user,
+            account_number="A-NOTIFY",
+            full_name="Получатель уведомления",
+            address="ул. Уведомительная, 1",
+            contract_number="K-NOTIFY",
+            tariff_rate=Decimal("5.00"),
+        )
+        invoice = create_invoice_for_consumer(
+            consumer=consumer,
+            billing_period="2026-10",
+            previous_reading=Decimal("100.000"),
+            current_reading=Decimal("140.000"),
+            due_date="2026-10-25",
+        )
+
+        register_demo_payment(invoice_id=invoice.pk, amount=invoice.total_amount, user=consumer_user)
+
+        notification = consumer_user.notifications.get(title="Платёж обработан")
+        assert f"Лицевой счёт: {consumer.account_number}" in notification.message
+        assert f"Договор: {consumer.contract_number}" in notification.message
+        assert f"№{invoice.pk}" in notification.message
+
     def test_demo_payment_rejects_amount_above_remaining(self):
         consumer = Consumer.objects.create(
             account_number="A-2012",

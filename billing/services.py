@@ -9,6 +9,7 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 
 from consumers.models import Consumer, Contract
+from notifications.models import Notification
 
 from .models import Invoice, Payment, Tariff
 
@@ -174,6 +175,7 @@ def register_payment(invoice: Invoice, amount: Decimal, method: str, reference: 
         invoice.status = Invoice.Status.PARTIALLY_PAID
         invoice.save(update_fields=["status"])
 
+    _notify_consumer_about_payment(payment)
     return payment
 
 
@@ -210,4 +212,24 @@ def register_demo_payment(*, invoice_id: int, amount: Decimal, user) -> Payment:
     if locked_invoice.status == Invoice.Status.PAID:
         locked_invoice.paid_at = timezone.now()
     locked_invoice.save(update_fields=["status", "paid_at"])
+    _notify_consumer_about_payment(payment)
     return payment
+
+
+def _notify_consumer_about_payment(payment: Payment) -> None:
+    """Show the consumer exactly which account and invoice received the payment."""
+    consumer = payment.invoice.consumer
+    if consumer.user_id is None:
+        return
+    status = "полностью оплачен" if payment.invoice.status == Invoice.Status.PAID else "оплачен частично"
+    contract_number = payment.invoice.contract.number if payment.invoice.contract_id else consumer.contract_number
+    Notification.objects.create(
+        user=consumer.user,
+        title="Платёж обработан",
+        message=(
+            f"Платёж {payment.amount} ₽ по счёту №{payment.invoice.pk} успешно зачислен. "
+            f"Лицевой счёт: {consumer.account_number}. Договор: {contract_number}. "
+            f"Период: {payment.invoice.billing_period}. Счёт {status}."
+        ),
+        notification_type=Notification.Type.SUCCESS,
+    )
