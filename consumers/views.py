@@ -3,11 +3,11 @@ from __future__ import annotations
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, redirect, render
 from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
 
 from .models import Consumer, Meter
-from .services import get_active_consumers, get_confirmed_readings, recognize_photo_reading, submit_manual_reading
+from .services import get_confirmed_readings, recognize_photo_reading, submit_manual_reading
 from employee.forms import MeterReadingForm, PhotoReadingForm
 from integrations.meter_ocr.factory import get_meter_reading_recognizer
 
@@ -19,14 +19,18 @@ def is_employee(user) -> bool:
 @login_required
 @user_passes_test(is_employee)
 def consumer_list(request: HttpRequest) -> HttpResponse:
-    consumers = get_active_consumers()
     search = request.GET.get("q", "").strip()
+    consumers = Consumer.objects.select_related("user")
     if search:
         consumers = consumers.filter(
             Q(account_number__icontains=search)
             | Q(full_name__icontains=search)
             | Q(address__icontains=search)
-        )
+            | Q(contract_number__icontains=search)
+            | Q(contracts__number__icontains=search)
+            | Q(supply_objects__meters__serial_number__icontains=search)
+        ).distinct()
+    consumers = consumers.order_by("full_name", "pk")
     return render(request, "consumers/list.html", {"consumers": consumers, "search": search, "title": "Потребители"})
 
 
@@ -34,7 +38,7 @@ def consumer_list(request: HttpRequest) -> HttpResponse:
 @user_passes_test(is_employee)
 def consumer_detail(request: HttpRequest, pk: int) -> HttpResponse:
     consumer = get_object_or_404(Consumer, pk=pk)
-    readings = get_confirmed_readings(consumer)[:10]
+    readings = get_confirmed_readings(consumer)[:3]
     return render(
         request,
         "consumers/detail.html",

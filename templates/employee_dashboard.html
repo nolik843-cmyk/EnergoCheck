@@ -24,7 +24,12 @@
     <div class="col-lg-6">
       <div class="card dashboard-card h-100">
         <div class="card-body">
-          <h2 class="h5 mb-3">Активные потребители</h2>
+          <h2 class="h5 mb-3">Потребители</h2>
+          <form method="get" class="input-group mb-3">
+            <input class="form-control" type="search" name="q" value="{{ consumer_search }}"
+                   placeholder="ФИО, лицевой счёт, договор или номер прибора">
+            <button class="btn btn-primary" type="submit">Найти</button>
+          </form>
           <div class="list-group">
             {% for consumer in consumers %}
               <a class="list-group-item list-group-item-action" href="{% url 'consumer_detail' consumer.pk %}">
@@ -34,10 +39,9 @@
                 </div>
               </a>
             {% empty %}
-              <div class="alert alert-info mb-0">Нет активных потребителей.</div>
+              <div class="alert alert-info mb-0">Потребители не найдены.</div>
             {% endfor %}
           </div>
-          {% include "consumers/history_pagination.html" with page=consumer_page %}
         </div>
       </div>
     </div>

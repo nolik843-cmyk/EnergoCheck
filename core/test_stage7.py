@@ -1,11 +1,12 @@
 import re
+from datetime import date
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.urls import reverse
 
-from consumers.models import Consumer
+from consumers.models import Consumer, Meter, MeterReading, SupplyObject
 
 User = get_user_model()
 
@@ -66,4 +67,46 @@ def test_employee_dashboard_preserves_all_actions_and_routes(client):
     assert "Серийный номер" in html
     assert f'href="{reverse("meter_reading_review")}"' in html
     assert 'href="/" class="btn btn-outline-secondary">На главную' in html
+
+
+@pytest.mark.django_db
+def test_employee_dashboard_searches_contract_and_meter_and_limits_default_results(client):
+    employee = User.objects.create_user(username="consumer_search_employee", role=User.Role.EMPLOYEE)
+    for index in range(7):
+        consumer = Consumer.objects.create(
+            account_number=f"A-SEARCH-{index}",
+            full_name=f"Потребитель {index}",
+            address=f"ул. Тестовая, {index}",
+            contract_number=f"K-SEARCH-{index}",
+        )
+        if index == 6:
+            supply_object = SupplyObject.objects.create(consumer=consumer, address=consumer.address)
+            Meter.objects.create(
+                supply_object=supply_object, serial_number="M-UNIQUE-6000", install_date=date(2026, 1, 1),
+            )
+
+    client.force_login(employee)
+    default_response = client.get(reverse("employee_dashboard"))
+    assert len(default_response.context["consumers"]) == 5
+
+    response = client.get(reverse("employee_dashboard"), {"q": "M-UNIQUE-6000"})
+    assert list(response.context["consumers"].values_list("account_number", flat=True)) == ["A-SEARCH-6"]
+
+
+@pytest.mark.django_db
+def test_consumer_detail_shows_only_three_latest_confirmed_readings(client):
+    employee = User.objects.create_user(username="three_readings_employee", role=User.Role.EMPLOYEE)
+    consumer = Consumer.objects.create(
+        account_number="A-THREE", full_name="Три показания", address="ул. Тестовая, 1",
+        contract_number="K-THREE",
+    )
+    for index in range(5):
+        MeterReading.objects.create(
+            consumer=consumer, reading_date=f"2026-0{index + 1}-01", value=100 + index,
+            status=MeterReading.Status.CONFIRMED,
+        )
+    client.force_login(employee)
+    response = client.get(reverse("consumer_detail", args=[consumer.pk]))
+    assert len(response.context["readings"]) == 3
+    assert [reading.value for reading in response.context["readings"]] == [104, 103, 102]
 

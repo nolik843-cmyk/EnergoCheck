@@ -295,7 +295,9 @@ class Workspace(ttk.Frame):
             elif "alert-info" in classes:
                 color = "#cff4fc"
             panel = tk.Frame(parent, bg=color, highlightbackground="#dee2e6", highlightthickness=1, padx=12, pady=9)
-            panel.pack(fill="x", pady=6)
+            # Keep cards compact in the native client. Long empty horizontal
+            # panels make detail pages harder to scan than the web layout.
+            panel.pack(anchor="w", pady=6)
             self.render_children(panel, node.children, state, wrap)
             return
         if tag in ("p", "li", "dt", "dd", "summary") or any(c.startswith("text-") for c in classes):
