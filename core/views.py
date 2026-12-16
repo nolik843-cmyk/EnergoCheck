@@ -26,7 +26,7 @@ def home(request: HttpRequest) -> HttpResponse:
     invoices_count = Invoice.objects.count()
     paid_count = Invoice.objects.filter(status=Invoice.Status.PAID).count()
     total_revenue = Payment.objects.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-    latest_notifications = Notification.objects.select_related("user")[:5]
+    latest_notifications = Notification.objects.select_related("user")[:2]
 
     context = {
         "title": "EnergoCheck",
@@ -69,7 +69,7 @@ def employee_dashboard(request: HttpRequest) -> HttpResponse:
             "consumer_search": search,
             "unpaid_invoices": unpaid_invoices,
             "pending_readings_count": get_readings_pending_review().count(),
-            "notifications": request.user.notifications.order_by("-created_at")[:5],
+            "notifications": request.user.notifications.order_by("-created_at")[:2],
             "action_groups": (("Создание", CREATE_ACTIONS), ("Разделы", SECTION_ACTIONS)),
             "dashboard_actions": CREATE_ACTIONS + SECTION_ACTIONS,
             "default_action": "meter_create",
@@ -86,7 +86,7 @@ def consumer_dashboard(request: HttpRequest) -> HttpResponse:
         raise Http404("Для этой учётной записи не найден лицевой счёт.") from exc
     invoices = consumer.invoices.select_related("contract").order_by("-issued_at")[:5]
     readings = get_confirmed_readings(consumer)[:5]
-    notifications = request.user.notifications.order_by("-created_at")[:5]
+    notifications = request.user.notifications.order_by("-created_at")[:2]
     return render(
         request,
         "consumer_dashboard.html",
