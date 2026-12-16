@@ -242,11 +242,13 @@ def ocr_check_view(request: HttpRequest) -> HttpResponse:
         else:
             threshold = settings.METER_OCR_CONFIDENCE_THRESHOLD
             confidence = result.confidence
+            segment_quality = result.segment_quality
             context.update(
                 result=result,
                 meter=meter,
                 previous_value=previous_value,
                 confidence_percent=confidence * 100 if confidence is not None else None,
+                segment_quality_percent=segment_quality * 100 if segment_quality is not None else None,
                 threshold_percent=threshold * 100,
                 automatic=(
                     result.value is not None and not result.requires_review

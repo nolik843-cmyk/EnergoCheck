@@ -206,9 +206,20 @@ class MeterReading(models.Model):
         blank=True,
         null=True,
     )
+    recognition_segment_quality = models.DecimalField(max_digits=5, decimal_places=4, blank=True, null=True)
     review_comment = models.TextField(blank=True)
     confirmed_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def recognition_confidence_percent(self):
+        confidence = self.recognition_confidence
+        return confidence * 100 if self.recognized_value is not None and confidence is not None else None
+
+    @property
+    def segment_quality_percent(self):
+        quality = self.recognition_segment_quality
+        return quality * 100 if quality is not None else None
 
     def __str__(self) -> str:
         return f"{self.consumer.full_name} - {self.value} ({self.reading_date})"

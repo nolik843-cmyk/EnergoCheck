@@ -19,10 +19,13 @@
           {% if result %}
             <div class="alert {% if result.status == 'CONFIRMED' %}alert-success{% else %}alert-warning{% endif %} mt-4">
               <strong>Результат:</strong> {{ result.recognized_value|default:"Не распознано" }} кВт·ч
-              {% if result.recognition_confidence %}
-                <br>Уверенность: {{ result.recognition_confidence }}
-              {% elif result.recognized_value != None %}
+              {% if result.recognition_confidence_percent != None %}
+                <br>Уверенность: {{ result.recognition_confidence_percent|floatformat:"2" }}%
+              {% elif result.recognized_value != None and result.segment_quality_percent == None %}
                 <br>Уверенность: нет оценки EasyOCR
+              {% endif %}
+              {% if result.segment_quality_percent != None %}
+                <br>Сходство с шаблоном сегментов: {{ result.segment_quality_percent|floatformat:"2" }}%
               {% endif %}
               {% if result.status == 'PENDING_REVIEW' %}
                 <br />Показание отправлено сотруднику на проверку.

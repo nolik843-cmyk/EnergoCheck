@@ -43,10 +43,13 @@
             <div class="alert {% if result.status == 'CONFIRMED' %}alert-success{% else %}alert-warning{% endif %} mt-4">
               <h2 class="h6">{% if result.status == 'CONFIRMED' %}Показание отправлено{% else %}Показание отправлено на проверку{% endif %}</h2>
               <strong>Распознано:</strong> {{ result.recognized_value|default_if_none:"не удалось" }}
-              {% if result.recognition_confidence %}
-                <br>Уверенность: {{ result.recognition_confidence }}
-              {% elif result.recognized_value != None %}
+              {% if result.recognition_confidence_percent != None %}
+                <br>Уверенность: {{ result.recognition_confidence_percent|floatformat:"2" }}%
+              {% elif result.recognized_value != None and result.segment_quality_percent == None %}
                 <br>Уверенность: нет оценки EasyOCR
+              {% endif %}
+              {% if result.segment_quality_percent != None %}
+                <br>Сходство с шаблоном сегментов: {{ result.segment_quality_percent|floatformat:"2" }}%
               {% endif %}
               <br>Статус: {{ result.get_status_display }}
             </div>

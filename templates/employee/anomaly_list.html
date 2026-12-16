@@ -72,6 +72,9 @@
             {% if reading and reading.recognized_value != None %}
               <p class="mb-1">Результат OCR: <strong>{{ reading.recognized_value|floatformat:"-3" }} кВт·ч</strong></p>
             {% endif %}
+            {% if reading and reading.segment_quality_percent != None %}
+              <p class="mb-1">Сходство с шаблоном сегментов: <strong>{{ reading.segment_quality_percent|floatformat:"2" }}%</strong></p>
+            {% endif %}
             {% if card.ocr_percent != None %}
               <p class="mb-1">Уверенность OCR: <strong>{{ card.ocr_percent|floatformat:"-2" }}%</strong></p>
             {% endif %}

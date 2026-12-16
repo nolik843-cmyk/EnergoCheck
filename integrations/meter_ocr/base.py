@@ -14,6 +14,7 @@ class RecognitionResult:
     backend: str
     diagnostic: str = ""
     requires_review: bool = False
+    segment_quality: Decimal | None = None
 
 
 class MeterReadingRecognizer(Protocol):

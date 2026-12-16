@@ -17,10 +17,13 @@
             <p class="mb-1">
               <strong>OCR:</strong>
               {{ reading.recognized_value|default:"не распознано" }} кВт·ч
-              {% if reading.recognition_confidence %}
-                · уверенность {{ reading.recognition_confidence }}
-              {% elif reading.recognized_value != None %}
+              {% if reading.recognition_confidence_percent != None %}
+                · уверенность {{ reading.recognition_confidence_percent|floatformat:"2" }}%
+              {% elif reading.recognized_value != None and reading.segment_quality_percent == None %}
                 · нет оценки EasyOCR
+              {% endif %}
+              {% if reading.segment_quality_percent != None %}
+                · Сходство с шаблоном сегментов: {{ reading.segment_quality_percent|floatformat:"2" }}%
               {% endif %}
             </p>
             {% if reading.review_comment %}

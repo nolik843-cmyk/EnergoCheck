@@ -42,7 +42,12 @@ def find_lcd(image: np.ndarray) -> np.ndarray | None:
 
 
 def read_segments(display: np.ndarray) -> str | None:
-    """Read a full row of seven-segment digits when the shapes are unambiguous."""
+    result = read_segments_scored(display)
+    return result[0] if result is not None else None
+
+
+def read_segments_scored(display: np.ndarray) -> tuple[str, float] | None:
+    """Return digits and the weakest digit's match to its segment pattern."""
     h, w = display.shape[:2]
     margin_y, margin_x = max(1, h // 35), max(1, w // 80)
     gray = cv2.cvtColor(display[margin_y:-margin_y, margin_x:-margin_x], cv2.COLOR_BGR2GRAY)
@@ -69,6 +74,7 @@ def read_segments(display: np.ndarray) -> str | None:
         return None
 
     digits = []
+    digit_scores = []
     for run in runs:
         start, stop = int(run[0]), int(run[-1]) + 1
         rows = np.flatnonzero(np.any(digits_mask[:, start:stop], axis=1))
@@ -78,6 +84,9 @@ def read_segments(display: np.ndarray) -> str | None:
         digit = digits_mask[rows[0]:rows[-1] + 1, start:stop]
         if (stop - start) / digit_height <= 0.28:
             digits.append("1")
+            # A narrow one should have visible ink in both halves of its stroke.
+            halves = np.array_split(digit, 2)
+            digit_scores.append(min(np.count_nonzero(half) / half.size for half in halves))
             continue
         normalized = cv2.resize(digit, (40, 70), interpolation=cv2.INTER_AREA)
         regions = (
@@ -92,4 +101,7 @@ def read_segments(display: np.ndarray) -> str | None:
         if value is None:
             return None
         digits.append(value)
-    return "".join(digits)
+        # Score visible strokes by filled area and blank positions by clear area.
+        # A weak stroke can be hidden by stronger ones if scores are averaged.
+        digit_scores.append(min(min(fill / 0.70, 1.0) if fill >= 0.33 else 1 - fill for fill in coverage))
+    return "".join(digits), min(digit_scores)

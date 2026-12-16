@@ -6,7 +6,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from .base import RecognitionResult
-from .lcd import find_lcd, read_segments
+from .lcd import find_lcd, read_segments_scored
 
 
 def _box_area(box) -> float:
@@ -208,7 +208,7 @@ class EasyOCRMeterReadingRecognizer:
         if display is None:
             return None
 
-        segments = read_segments(display)
+        segment_result = read_segments_scored(display)
         try:
             batches = self._read_crop(display)
         except Exception:
@@ -223,7 +223,9 @@ class EasyOCRMeterReadingRecognizer:
             entry["value"] for entry in batch_winners if entry["confidence"] >= Decimal("0.70")
         }
 
-        if segments is not None:
+        if segment_result is not None:
+            segments, quality = segment_result
+            segment_quality = Decimal(str(quality)).quantize(Decimal("0.0001"))
             value = Decimal(segments)
             if previous_value is not None and value < previous_value:
                 return RecognitionResult(
@@ -243,6 +245,7 @@ class EasyOCRMeterReadingRecognizer:
                 "EasyOCR и проверка сегментов дали одинаковое показание." if agrees else
                 "Показание предложено по сегментам дисплея. EasyOCR его не подтвердил.",
                 not agrees,
+                segment_quality=segment_quality,
             )
         if best is not None:
             conflict = len(strong_values) > 1

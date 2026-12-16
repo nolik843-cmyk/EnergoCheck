@@ -329,6 +329,7 @@ def _save_ocr_reading(
                 source=source, status=status, photo=photo, photo_checksum=checksum,
                 photo_filename=photo.name if checksum else "",
                 recognized_value=result.value, recognition_confidence=result.confidence,
+                recognition_segment_quality=result.segment_quality,
                 review_comment=result.diagnostic,
                 confirmed_at=timezone.now() if status == MeterReading.Status.CONFIRMED else None,
             )

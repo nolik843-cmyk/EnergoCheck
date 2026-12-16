@@ -267,12 +267,13 @@ def test_review_does_not_confirm_a_second_identical_reading(consumer_with_meter)
     assert list(meter.readings.filter(status=MeterReading.Status.CONFIRMED)) == [first]
 
 
-@pytest.mark.parametrize(("confidence", "expected"), [
-    (Decimal("0.90"), "90,00%"),
-    (None, "Нет оценки EasyOCR"),
+@pytest.mark.parametrize(("confidence", "quality", "expected"), [
+    (Decimal("0.90"), None, "90,00%"),
+    (None, Decimal("0.7241"), "72,41%"),
+    (None, None, "Нет оценки EasyOCR"),
 ])
 def test_employee_ocr_check_displays_results_without_creating_readings(
-    client, consumer_with_meter, monkeypatch, settings, tmp_path, confidence, expected,
+    client, consumer_with_meter, monkeypatch, settings, tmp_path, confidence, quality, expected,
 ):
     user, consumer, meter = consumer_with_meter
     settings.MEDIA_ROOT = tmp_path / "media"
@@ -290,7 +291,9 @@ def test_employee_ocr_check_displays_results_without_creating_readings(
         def recognize(self, path, previous_value):
             assert path.is_file()
             assert previous_value == Decimal(1390)
-            return RecognitionResult(Decimal(1432), confidence, "01432", "test", requires_review=True)
+            return RecognitionResult(
+                Decimal(1432), confidence, "01432", "test", requires_review=True, segment_quality=quality,
+            )
 
     monkeypatch.setattr("employee.views.get_meter_reading_recognizer", Recognizer)
     image_buffer = BytesIO()
@@ -315,7 +318,9 @@ def test_employee_ocr_check_displays_results_without_creating_readings(
         recognizer=Recognizer(),
     )
     assert employee_reading.value == Decimal(1432)
+    employee_reading.refresh_from_db()
     assert employee_reading.recognition_confidence == confidence
+    assert employee_reading.recognition_segment_quality == quality
     assert employee_reading.status == MeterReading.Status.PENDING_REVIEW
 
 
