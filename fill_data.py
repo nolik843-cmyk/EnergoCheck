@@ -153,19 +153,34 @@ def populate_demo_data() -> None:
     if not invoice_2.payments.filter(reference="REF-0002").exists():
         register_payment(invoice_2, invoice_2.total_amount * Decimal("0.5"), "CARD", "REF-0002")
 
-    Notification.objects.get_or_create(
+    paid_consumer = created_consumers[0]
+    paid_contract = paid_consumer.contracts.filter(number=paid_consumer.contract_number).first()
+    Notification.objects.update_or_create(
         user=employee,
         title="Платёж обработан",
         defaults={
-            "message": "Оплата по счёту номер 1 успешно зачислена.",
+            "message": (
+                f"Оплата по счёту №{invoice_1.pk} потребителя {paid_consumer.full_name} "
+                f"успешно зачислена. Лицевой счёт: {paid_consumer.account_number}. "
+                f"Договор: {paid_contract.number if paid_contract else paid_consumer.contract_number}. "
+                f"Период: {invoice_1.billing_period}. Сумма: {invoice_1.total_amount} ₽."
+            ),
             "notification_type": "SUCCESS",
         },
     )
-    Notification.objects.get_or_create(
+    review_consumer = created_consumers[2]
+    review_meter = meters[2]
+    Notification.objects.update_or_create(
         user=employee,
         title="Проверка показаний",
         defaults={
-            "message": "Необходимо уточнить данные по третьему абоненту.",
+            "message": (
+                f"Нужно уточнить показание потребителя {review_consumer.full_name}. "
+                f"Лицевой счёт: {review_consumer.account_number}. "
+                f"Договор: {review_consumer.contract_number}. "
+                f"Прибор: {review_meter.serial_number}. Период: 2026-09. "
+                "Откройте раздел «Показания на проверке»."
+            ),
             "notification_type": "WARNING",
         },
     )

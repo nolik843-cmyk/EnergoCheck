@@ -31,6 +31,10 @@ def test_seed_demo_is_idempotent():
     assert User.objects.count() == first_users
     assert User.objects.filter(username="employee_demo", role=User.Role.EMPLOYEE).exists()
     assert User.objects.filter(username="consumer_demo", role=User.Role.CONSUMER).exists()
+    employee = User.objects.get(username="employee_demo")
+    messages = set(employee.notifications.values_list("message", flat=True))
+    assert any("Лицевой счёт: A-1001" in message and "Договор: K-1001" in message for message in messages)
+    assert any("Лицевой счёт: A-1003" in message and "Прибор: M-0003" in message for message in messages)
 
 
 @pytest.mark.django_db
