@@ -1,13 +1,14 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Прибор {{ meter.serial_number }}{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'core/history.css' %}">{% endblock %}
 {% block content %}
-<main class="container py-4">
+<main class="container py-4 history-page">
   <h1 class="h3">Прибор {{ meter.serial_number }}</h1>
   <p>{{ meter.get_status_display }} · {{ meter.supply_object.consumer.full_name }}</p>
   <p>Установлен {{ meter.install_date }}. Адрес <a href="{% url 'supply_history' meter.supply_object_id %}">{{ meter.supply_object.address }}</a>.</p>
   {% if meter.replaced_by %}<p>Новый прибор <a href="{% url 'meter_history' meter.replaced_by_id %}">{{ meter.replaced_by.serial_number }}</a>{% if meter.replacement_date %} · {{ meter.replacement_date }}{% else %} · дата замены не указана{% endif %}.</p>{% endif %}
   {% if meter.pk %}<a class="btn btn-outline-primary mb-3" href="{% url 'meter_edit' meter.pk %}">Изменить прибор</a>{% endif %}
-  <h2 class="h5">История показаний</h2>
-  {% include "consumers/reading_history_table.html" %}
+  <section class="card history-section"><div class="card-body"><h2 class="h5">История показаний</h2>{% include "consumers/reading_history_table.html" %}</div></section>
 </main>
 {% endblock %}

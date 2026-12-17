@@ -1,36 +1,46 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}История по адресу{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'core/history.css' %}">{% endblock %}
 {% block content %}
-<main class="container py-4">
-  <h1 class="h3">История по адресу</h1>
-  <p>{{ supply.address }} · <a href="{% url 'consumer_detail' supply.consumer_id %}">{{ supply.consumer.full_name }}</a></p>
-  <form method="get" class="card card-body mb-4">
-    {{ form.as_p }}
-    <div class="d-flex flex-wrap gap-2">
+<main class="container py-4 history-page">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+    <div>
+      <h1 class="h3 mb-1">История по адресу</h1>
+      <p class="text-body-secondary mb-0">{{ supply.address }} · <a href="{% url 'consumer_detail' supply.consumer_id %}">{{ supply.consumer.full_name }}</a></p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{% url 'consumer_detail' supply.consumer_id %}">К карточке потребителя</a>
+  </div>
+  <form method="get" class="card card-body history-filter mb-4">
+    <div class="history-filter-fields">{{ form.as_p }}</div>
+    <div class="history-actions">
       <button class="btn btn-primary">Применить фильтры</button>
       <a class="btn btn-outline-secondary" href="{% url 'supply_history' supply.pk %}">Сбросить</a>
     </div>
   </form>
   {% if show_contracts %}
-    <h2 class="h5">Договоры</h2>
-    <ul>{% for contract in contracts %}<li>{{ contract.number }} · {{ contract.get_status_display }} · {{ contract.start_date }}{% if contract.end_date %} — {{ contract.end_date }}{% endif %}</li>{% empty %}<li>Договоры за выбранный период не найдены.</li>{% endfor %}</ul>
+    <section class="card history-section mb-4"><div class="card-body"><h2 class="h5">Договоры</h2><div class="history-grid">
+      {% for contract in contracts %}<article class="history-item"><p class="history-item-title">{{ contract.number }} <span class="status-badge status-{{ contract.status|lower }}">{{ contract.get_status_display }}</span></p><p class="text-body-secondary">Действует с {{ contract.start_date }}{% if contract.end_date %} по {{ contract.end_date }}{% endif %}</p></article>{% empty %}<p class="text-body-secondary mb-0">Договоры за выбранный период не найдены.</p>{% endfor %}
+    </div></div></section>
   {% endif %}
   {% if show_meters %}
-    <h2 class="h5">Приборы и замены</h2>
-    <ul>{% for meter in meters %}<li><a href="{% url 'meter_history' meter.pk %}">{{ meter.serial_number }}</a> · {{ meter.get_status_display }} · установлен {{ meter.install_date }}{% if meter.replaced_by %} · заменён на <a href="{% url 'meter_history' meter.replaced_by_id %}">{{ meter.replaced_by.serial_number }}</a>{% if meter.replacement_date %} {{ meter.replacement_date }}{% endif %}{% endif %}</li>{% empty %}<li>Приборы за выбранный период не найдены.</li>{% endfor %}</ul>
+    <section class="card history-section mb-4"><div class="card-body"><h2 class="h5">Приборы и замены</h2><div class="history-grid">
+      {% for meter in meters %}<article class="history-item"><p class="history-item-title"><a href="{% url 'meter_history' meter.pk %}">{{ meter.serial_number }}</a> <span class="status-badge status-{{ meter.status|lower }}">{{ meter.get_status_display }}</span></p><p class="text-body-secondary">Установлен {{ meter.install_date }}{% if meter.replaced_by %}<br>Заменён на <a href="{% url 'meter_history' meter.replaced_by_id %}">{{ meter.replaced_by.serial_number }}</a>{% if meter.replacement_date %} · {{ meter.replacement_date }}{% endif %}{% endif %}</p></article>{% empty %}<p class="text-body-secondary mb-0">Приборы за выбранный период не найдены.</p>{% endfor %}
+    </div></div></section>
   {% endif %}
   {% if show_repairs %}
-    <h2 class="h5">Ремонты</h2>
-    {% if supply.network_object_id %}
-      <p>{{ supply.network_object.name }}</p>
-      <ul>{% for repair in repairs %}<li><a href="{% url 'repair_edit' repair.pk %}">{{ repair.title }}</a> · {{ repair.planned_start }} — {{ repair.planned_end }} · {{ repair.get_status_display }}{% if repair.completed_at %} · завершён {{ repair.completed_at|date:"d.m.Y" }}{% endif %}</li>{% empty %}<li>Ремонты за выбранный период не найдены.</li>{% endfor %}</ul>
+    <section class="card history-section mb-4"><div class="card-body"><h2 class="h5">Ремонты</h2>
+    {% if supply.network_object_id %}<p class="text-body-secondary">{{ supply.network_object.name }}</p><div class="history-grid">
+      {% for repair in repairs %}<article class="history-item"><p class="history-item-title"><a href="{% url 'repair_edit' repair.pk %}">{{ repair.title }}</a> <span class="status-badge status-{{ repair.status|lower }}">{{ repair.get_status_display }}</span></p><p class="text-body-secondary">{{ repair.planned_start }} — {{ repair.planned_end }}{% if repair.completed_at %}<br>Завершён {{ repair.completed_at|date:"d.m.Y" }}{% endif %}</p><p>{{ repair.description }}</p></article>{% empty %}<p class="text-body-secondary mb-0">Ремонты за выбранный период не найдены.</p>{% endfor %}
+    </div>
     {% else %}
       <p>Свяжите адрес с объектом сети, чтобы увидеть его ремонты. <a href="{% url 'supply_object_edit' supply.pk %}">Изменить объект потребления</a></p>
-    {% endif %}
+    {% endif %}</div></section>
   {% endif %}
   {% if page != None %}
-    <h2 class="h5">Показания</h2>
+    <section class="card history-section"><div class="card-body"><h2 class="h5">Показания</h2>
     {% include "consumers/reading_history_table.html" %}
+    </div></section>
   {% endif %}
 </main>
 {% endblock %}

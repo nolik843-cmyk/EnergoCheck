@@ -407,6 +407,15 @@ class Workspace(ttk.Frame):
         for node in nodes:
             self.render_node(row, node, state)
 
+        # Keep action buttons visually aligned across the native client. A
+        # shared width makes filter/action rows read like one control group.
+        buttons = row.winfo_children()
+        if buttons:
+            widest = max(len(str(button.cget("text"))) for button in buttons)
+            width = max(18, min(28, widest + 4))
+            for button in buttons:
+                button.configure(width=width)
+
         def reflow(event):
             column = line = used = 0
             available = min(event.width, max(self.canvas.winfo_width() - 42, 1))
