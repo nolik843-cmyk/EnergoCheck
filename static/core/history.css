@@ -1,0 +1,155 @@
+.history-page .history-filter {
+  border: 0;
+  border-radius: 1rem;
+  box-shadow: 0 0.25rem 1rem rgb(21 34 57 / 6%);
+}
+
+.history-page .history-filter > p {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.history-page .history-filter label {
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.history-page .history-filter input,
+.history-page .history-filter select {
+  min-height: 2.5rem;
+  width: 100%;
+}
+
+.history-page .history-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+  align-items: end;
+}
+
+.history-page .history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1rem;
+}
+
+.history-page .btn {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  min-height: 2.5rem;
+  min-width: 9.5rem;
+}
+
+.history-page .history-section {
+  border: 0;
+  border-radius: 1rem;
+  box-shadow: 0 0.25rem 1rem rgb(21 34 57 / 6%);
+}
+
+.history-page .history-section h2 {
+  margin-bottom: 1rem;
+}
+
+.history-page .history-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+}
+
+.history-page .history-item {
+  background: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.75rem;
+  padding: 0.9rem 1rem;
+}
+
+.history-page .history-item p {
+  margin-bottom: 0.35rem;
+}
+
+.history-page .history-item p:last-child {
+  margin-bottom: 0;
+}
+
+.history-page .history-item-title {
+  font-weight: 600;
+}
+
+.history-page .history-table-wrap {
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+
+.history-page .history-table-wrap .table {
+  margin-bottom: 0;
+}
+
+.history-page .history-table-wrap th {
+  background: var(--bs-dark);
+  color: #fff;
+  white-space: nowrap;
+}
+
+.history-page .history-table-wrap td,
+.history-page .history-table-wrap th {
+  padding: 0.8rem 0.75rem;
+  vertical-align: middle;
+}
+
+.history-page .history-photo {
+  height: 3.25rem;
+  object-fit: cover;
+  width: 4.5rem;
+}
+
+.history-page .status-badge {
+  border-radius: 999px;
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.3rem 0.65rem;
+  white-space: nowrap;
+}
+
+.history-page .status-active,
+.history-page .status-confirmed,
+.history-page .status-completed {
+  background: var(--bs-success-bg-subtle);
+  color: var(--bs-success-text-emphasis);
+}
+
+.history-page .status-replaced,
+.history-page .status-pending_review,
+.history-page .status-planned,
+.history-page .status-reviewing {
+  background: var(--bs-warning-bg-subtle);
+  color: var(--bs-warning-text-emphasis);
+}
+
+.history-page .status-rejected,
+.history-page .status-cancelled {
+  background: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+}
+
+@media (max-width: 767.98px) {
+  .history-page .history-filter-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .history-page .history-filter-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .history-page .history-actions .btn {
+    flex: 1 1 100%;
+  }
+}

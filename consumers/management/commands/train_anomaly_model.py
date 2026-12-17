@@ -6,7 +6,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from consumers.anomaly_services import build_anomaly_features
+from consumers.anomaly_services import build_training_features
 from consumers.models import MeterReading
 from integrations.ml.anomaly_detector import ConsumptionAnomalyDetector
 
@@ -15,7 +15,7 @@ class Command(BaseCommand):
     help = "Обучает IsolationForest для поиска нетипичного потребления."
 
     def handle(self, *args, **options) -> None:
-        features = build_anomaly_features(MeterReading.objects.all())
+        features = build_training_features(MeterReading.objects.all())
         detector = ConsumptionAnomalyDetector()
         try:
             metadata = detector.fit(features)

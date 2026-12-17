@@ -7,11 +7,16 @@
   <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
       <h1 class="h3 mb-1">Потребители</h1>
-      <p class="text-muted mb-0">Список активных абонентов и их параметры</p>
+      <p class="text-muted mb-0">Поиск потребителей и их параметры</p>
     </div>
-    <a href="/" class="btn btn-outline-secondary">На главную</a>
+    <div class="d-flex flex-wrap gap-2"><a href="{% url 'meter_search' %}" class="btn btn-outline-primary">Поиск по номеру прибора</a><a href="/" class="btn btn-outline-secondary">На главную</a></div>
   </div>
 
+  <form method="get" class="row g-2 mb-4">
+    <div class="col-md-8"><input class="form-control" type="search" name="q" value="{{ search }}" placeholder="ФИО, лицевой счёт, договор или номер прибора"></div>
+    <div class="col-auto"><button class="btn btn-primary" type="submit">Найти</button></div>
+    <div class="col-auto"><a class="btn btn-outline-secondary" href="{% url 'consumer_list' %}">Сбросить</a></div>
+  </form>
   {% if consumers %}
     <div class="table-responsive">
       <table class="table table-striped align-middle shadow-sm rounded overflow-hidden">

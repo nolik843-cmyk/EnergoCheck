@@ -64,7 +64,6 @@ def populate_demo_data() -> None:
         username = (
             "consumer_demo"
             if data["account_number"] == "A-1001"
-            and User.objects.filter(username="consumer_demo").exists()
             else f"consumer_{data['account_number'].lower().replace('-', '_')}"
         )
         consumer_user = get_or_create_demo_user(
@@ -113,19 +112,19 @@ def populate_demo_data() -> None:
         )
         meters.append(meter)
 
-    for index, (consumer, meter) in enumerate(zip(created_consumers, meters, strict=True), start=1):
-        MeterReading.objects.get_or_create(
-            consumer=consumer,
-            meter=meter,
-            reading_date=date(2026, 8, 25),
-            defaults={"value": Decimal(f"{150 + index * 20}.000")},
-        )
-        MeterReading.objects.get_or_create(
-            consumer=consumer,
-            meter=meter,
-            reading_date=date(2026, 9, 25),
-            defaults={"value": Decimal(f"{200 + index * 25}.500")},
-        )
+    for index, (consumer, meter) in enumerate(
+        zip(created_consumers, meters, strict=True),
+        start=1,
+    ):
+        base_value = Decimal(1000 * index)
+        monthly_growth = Decimal(35 + index * 5)
+        for month in range(1, 10):
+            MeterReading.objects.get_or_create(
+                consumer=consumer,
+                meter=meter,
+                reading_date=date(2026, month, 25),
+                defaults={"value": base_value + monthly_growth * month},
+            )
 
     invoice_1 = get_or_create_demo_invoice(
         consumer=created_consumers[0],
@@ -154,19 +153,34 @@ def populate_demo_data() -> None:
     if not invoice_2.payments.filter(reference="REF-0002").exists():
         register_payment(invoice_2, invoice_2.total_amount * Decimal("0.5"), "CARD", "REF-0002")
 
-    Notification.objects.get_or_create(
+    paid_consumer = created_consumers[0]
+    paid_contract = paid_consumer.contracts.filter(number=paid_consumer.contract_number).first()
+    Notification.objects.update_or_create(
         user=employee,
         title="Платёж обработан",
         defaults={
-            "message": "Оплата по счёту номер 1 успешно зачислена.",
+            "message": (
+                f"Оплата по счёту №{invoice_1.pk} потребителя {paid_consumer.full_name} "
+                f"успешно зачислена. Лицевой счёт: {paid_consumer.account_number}. "
+                f"Договор: {paid_contract.number if paid_contract else paid_consumer.contract_number}. "
+                f"Период: {invoice_1.billing_period}. Сумма: {invoice_1.total_amount} ₽."
+            ),
             "notification_type": "SUCCESS",
         },
     )
-    Notification.objects.get_or_create(
+    review_consumer = created_consumers[2]
+    review_meter = meters[2]
+    Notification.objects.update_or_create(
         user=employee,
         title="Проверка показаний",
         defaults={
-            "message": "Необходимо уточнить данные по третьему абоненту.",
+            "message": (
+                f"Нужно уточнить показание потребителя {review_consumer.full_name}. "
+                f"Лицевой счёт: {review_consumer.account_number}. "
+                f"Договор: {review_consumer.contract_number}. "
+                f"Прибор: {review_meter.serial_number}. Период: 2026-09. "
+                "Откройте раздел «Показания на проверке»."
+            ),
             "notification_type": "WARNING",
         },
     )
@@ -186,9 +200,16 @@ def get_or_create_demo_user(*, username: str, role: str, password: str | None) -
         user.role = role
         user.save(update_fields=["password", "role"])
         print(f"Generated password for {username}: {generated_password}")
-    elif user.role != role:
-        user.role = role
-        user.save(update_fields=["role"])
+    else:
+        update_fields = []
+        if user.role != role:
+            user.role = role
+            update_fields.append("role")
+        if password:
+            user.set_password(password)
+            update_fields.append("password")
+        if update_fields:
+            user.save(update_fields=update_fields)
     return user
 
 

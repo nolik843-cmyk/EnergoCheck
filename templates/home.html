@@ -63,6 +63,7 @@
             {% for item in latest_notifications %}
               <div class="alert alert-light border mb-2 py-2">
                 <strong>{{ item.title }}</strong>
+                <div>{{ item.message }}</div>
                 <div class="small text-muted">{{ item.created_at|date:"d.m.Y H:i" }}</div>
               </div>
             {% endfor %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Вся история показаний{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'core/history.css' %}">{% endblock %}
+{% block content %}
+<main class="container py-4 history-page">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+      <h1 class="h3 mb-1">Вся история показаний</h1>
+      <p class="text-body-secondary mb-0">{{ consumer.full_name }} · лицевой счёт {{ consumer.account_number }}</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{% url 'consumer_detail' consumer.pk %}">К карточке потребителя</a>
+  </div>
+  <section class="card history-section"><div class="card-body">{% include "consumers/reading_history_table.html" %}</div></section>
+</main>
+{% endblock %}

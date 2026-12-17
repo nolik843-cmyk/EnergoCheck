@@ -12,8 +12,14 @@
           <form method="post">
             {% csrf_token %}
             {{ form.as_p }}
-            <button type="submit" class="btn btn-primary">Сохранить</button>
-            <a href="{% url 'employee_dashboard' %}" class="btn btn-outline-secondary">Назад</a>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="submit" class="btn btn-primary">Сохранить</button>
+              {% url 'employee_dashboard' as dashboard_url %}
+              <a href="{{ back_url|default:dashboard_url }}" class="btn btn-outline-secondary">Назад</a>
+              {% if delete_url %}
+                <a href="{{ delete_url }}" class="btn btn-outline-danger ms-sm-auto">Удалить</a>
+              {% endif %}
+            </div>
           </form>
         </div>
       </div>

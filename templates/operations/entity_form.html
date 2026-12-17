@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block title %}{{ title }}{% endblock %}{% block content %}
+<div class="container py-5"><div class="row justify-content-center"><div class="col-lg-7"><div class="card shadow-sm border-0"><div class="card-body">
+<h1 class="h3 mb-3">{{ title }}</h1><form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Сохранить</button> <a class="btn btn-outline-secondary" href="{% url 'operations_dashboard' %}">Назад</a></form>
+</div></div></div></div></div>{% endblock %}

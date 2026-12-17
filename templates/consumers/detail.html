@@ -9,9 +9,18 @@
       <h1 class="h3 mb-1">{{ consumer.full_name }}</h1>
       <p class="text-muted mb-0">Лицевой счёт: {{ consumer.account_number }}</p>
     </div>
-    <a href="/consumers/" class="btn btn-outline-secondary">К списку</a>
+    <div class="d-flex gap-2"><a href="{% url 'consumer_edit' consumer.pk %}" class="btn btn-primary">Изменить</a><a href="{% url 'reconciliation_request' consumer.pk %}" class="btn btn-outline-primary">Акт сверки</a><a href="/consumers/" class="btn btn-outline-secondary">К списку</a></div>
   </div>
 
+  <div class="row g-3 mb-4">
+    <div class="col-md-6"><div class="card"><div class="card-body"><h2 class="h6">Объекты потребления</h2>{% for obj in consumer.supply_objects.all %}<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span>{{ obj.address }}</span>
+        <a href="{% url 'supply_history' obj.pk %}" class="btn btn-sm btn-primary" aria-label="История по адресу {{ obj.address }}">История по адресу</a>
+        <a href="{% url 'supply_object_edit' obj.pk %}" class="btn btn-sm btn-outline-secondary">Изменить</a>
+      </div>{% empty %}<p class="text-muted">Нет объектов</p>{% endfor %}</div></div></div>
+    <div class="col-md-6"><div class="card"><div class="card-body"><h2 class="h6">Договоры</h2>{% for contract in consumer.contracts.all %}<p class="mb-1">{{ contract.number }} · {{ contract.supply_object.address }} · {{ contract.get_status_display }} · <a href="{% url 'contract_edit' contract.pk %}">Изменить</a></p>{% empty %}<p class="text-muted">Нет договоров</p>{% endfor %}</div></div></div>
+    <div class="col-12"><div class="card"><div class="card-body"><h2 class="h6">Приборы учёта</h2>{% for obj in consumer.supply_objects.all %}{% for meter in obj.meters.all %}<p class="mb-1"><a href="{% url 'meter_history' meter.pk %}">{{ meter.serial_number }}</a> · {{ meter.get_status_display }} · <a href="{% url 'meter_edit' meter.pk %}">Изменить</a></p>{% endfor %}{% endfor %}</div></div></div>
+  </div>
   <div class="row g-4 mb-4">
     <div class="col-md-6">
       <div class="card shadow-sm border-0 h-100">
@@ -19,6 +28,7 @@
           <h2 class="h5 mb-3">Данные абонента</h2>
           <ul class="list-group list-group-flush">
             <li class="list-group-item"><strong>Адрес:</strong> {{ consumer.address }}</li>
+            <li class="list-group-item"><strong>Телефон:</strong> {{ consumer.phone|default:"Не указан" }}</li>
             <li class="list-group-item"><strong>Договор:</strong> {{ consumer.contract_number }}</li>
             <li class="list-group-item"><strong>Тариф:</strong> {{ consumer.tariff_rate }} ₽/кВт·ч</li>
             <li class="list-group-item"><strong>Статус:</strong> {% if consumer.is_active %}Активен{% else %}Неактивен{% endif %}</li>
@@ -34,7 +44,10 @@
     <div class="col-md-6">
       <div class="card shadow-sm border-0 h-100">
         <div class="card-body">
-          <h2 class="h5 mb-3">Последние показания</h2>
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="h5 mb-0">Последние подтверждённые показания</h2>
+            <a href="{% url 'consumer_reading_history' consumer.pk %}" class="btn btn-sm btn-primary" aria-label="История всех показаний">История</a>
+          </div>
           {% if readings %}
             <table class="table table-sm mb-0">
               <thead>
@@ -53,7 +66,7 @@
               </tbody>
             </table>
           {% else %}
-            <div class="alert alert-info mb-0">Показаний пока нет.</div>
+            <div class="alert alert-info mb-0">Подтверждённых показаний пока нет.</div>
           {% endif %}
         </div>
       </div>

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Приборы учёта{% endblock %}
+{% block content %}
+<main class="container py-4">
+  <h1 class="h3">Приборы учёта</h1>
+  <form method="get" class="d-flex flex-wrap gap-2 mb-3">
+    <label for="serial">Серийный номер</label>
+    <input id="serial" name="q" value="{{ term }}" class="form-control" placeholder="Например, M-9001">
+    <button class="btn btn-primary">Найти</button>
+  </form>
+  <div class="table-responsive"><table class="table align-middle">
+    <thead><tr><th>Прибор</th><th>Статус</th><th>Потребитель</th><th>Адрес</th></tr></thead>
+    <tbody>{% for meter in page %}
+      <tr><td><a href="{% url 'meter_history' meter.pk %}">{{ meter.serial_number }}</a></td><td>{{ meter.get_status_display }}</td><td>{{ meter.supply_object.consumer.full_name }}</td><td><a href="{% url 'supply_history' meter.supply_object_id %}">{{ meter.supply_object.address }}</a></td></tr>
+    {% empty %}<tr><td colspan="4">Приборы не найдены.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% include "consumers/history_pagination.html" %}
+  <a class="btn btn-outline-secondary mt-3" href="{% url 'consumer_list' %}">К потребителям</a>
+</main>
+{% endblock %}
