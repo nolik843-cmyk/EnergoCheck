@@ -217,9 +217,23 @@ class Command(BaseCommand):
     @staticmethod
     def _reading(consumer, meter, reading_date, value, *, source=MeterReading.Source.MANUAL,
                  recognized_value=None, confidence=None, segment_quality=None, comment=""):
-        reading = consumer.meter_readings.filter(meter=meter, reading_date=reading_date).order_by("pk").first()
+        # A previous demo run may have left a rejected/pending duplicate for
+        # the same date. Reuse an already confirmed row first; otherwise
+        # updating the older row to CONFIRMED would violate the conditional
+        # unique constraint.
+        reading_value = Decimal(value)
+        reading = consumer.meter_readings.filter(
+            meter=meter,
+            reading_date=reading_date,
+            value=reading_value,
+            status=MeterReading.Status.CONFIRMED,
+        ).order_by("pk").first()
+        if reading is None:
+            reading = consumer.meter_readings.filter(
+                meter=meter, reading_date=reading_date,
+            ).exclude(status=MeterReading.Status.CONFIRMED).order_by("pk").first()
         defaults = {
-            "value": Decimal(value), "source": source, "status": MeterReading.Status.CONFIRMED,
+            "value": reading_value, "source": source, "status": MeterReading.Status.CONFIRMED,
             "recognized_value": Decimal(recognized_value) if recognized_value else None,
             "recognition_confidence": Decimal(confidence) if confidence else None,
             "recognition_segment_quality": Decimal(segment_quality) if segment_quality else None,
