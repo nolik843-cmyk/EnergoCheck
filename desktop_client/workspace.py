@@ -238,6 +238,12 @@ class Workspace(ttk.Frame):
                 return
             self.render_form(parent, node, wrap)
             return
+        # Bootstrap rows are rendered as a real responsive grid in the
+        # native client as well.  Previously every column was packed one
+        # below another, leaving a large unused area on the right side.
+        if "row" in classes:
+            self.render_grid_row(parent, node, state, wrap)
+            return
         if "d-flex" in classes:
             children = [child for child in node.children if isinstance(child, Node)]
             if children and all(self.is_action(child) for child in children):
@@ -297,7 +303,10 @@ class Workspace(ttk.Frame):
             panel = tk.Frame(parent, bg=color, highlightbackground="#dee2e6", highlightthickness=1, padx=12, pady=9)
             # Keep cards compact in the native client. Long empty horizontal
             # panels make detail pages harder to scan than the web layout.
-            panel.pack(anchor="w", pady=6)
+            if getattr(parent, "grid_cell", False):
+                panel.pack(fill="both", expand=True, pady=6)
+            else:
+                panel.pack(fill="x", pady=6)
             self.render_children(panel, node.children, state, wrap)
             return
         if tag in ("p", "li", "dt", "dd", "summary") or any(c.startswith("text-") for c in classes):
@@ -356,6 +365,40 @@ class Workspace(ttk.Frame):
     def is_action(node):
         return (node.tag == "a" and "btn" in node.attrs.get("class", "").split()
                 or node.tag == "button" and node.attrs.get("type", "submit") == "submit")
+
+    def render_grid_row(self, parent, node, state=None, wrap=720):
+        """Render a Bootstrap-like row using Tk grid geometry."""
+        columns = [child for child in node.children if isinstance(child, Node)]
+        if not columns:
+            return
+
+        classes = [child.attrs.get("class", "") for child in columns]
+        if any("col-lg-3" in value for value in classes):
+            column_count = 4
+        elif any("col-lg-6" in value or "col-sm-6" in value for value in classes):
+            column_count = 2
+        else:
+            column_count = 1
+
+        grid = tk.Frame(parent, bg=parent.cget("background") if isinstance(parent, tk.Frame) else BG)
+        grid.pack(fill="x", expand=True, pady=4)
+        for index in range(column_count):
+            grid.columnconfigure(index, weight=1, uniform="dashboard-column")
+
+        row = 0
+        column = 0
+        for child in columns:
+            child_classes = child.attrs.get("class", "")
+            span = 2 if ("col-lg-6" in child_classes or "col-sm-6" in child_classes) else 1
+            span = min(span, column_count)
+            if column + span > column_count:
+                row += 1
+                column = 0
+            cell = tk.Frame(grid, bg=grid.cget("background"))
+            cell.grid(row=row, column=column, columnspan=span, sticky="nsew", padx=6, pady=6)
+            cell.grid_cell = True
+            self.render_children(cell, child.children, state, wrap=max(220, wrap // column_count))
+            column += span
 
     def render_actions(self, parent, nodes, state=None):
         row = ttk.Frame(parent)
